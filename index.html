@@ -152,6 +152,25 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
 #ckeys .fn{color:var(--a);font-size:20px}#ckeys .op{background:var(--a);color:#fff;border:0}#ckeys .eq{grid-column:5;grid-row:4/span 2}#ckeys .zero{grid-column:span 2}
 #calc.full #ckeys,#calc.full #cout,#calc.full #cexpr{grid-auto-rows:38px}#calc.full #cout,#calc.full #cexpr{display:none}#calc.full #ckeys button:not([data-k=full]){display:none}#calc.full #ckeys [data-k=full]{grid-column:1/-1}
 @media(min-width:900px){#calc:not([hidden]){max-width:460px;margin:0 auto;height:calc(100vh - 80px)}#ckeys{grid-auto-rows:min(72px,9vh)}}
+/* price screen: rate and share share one line, each group sits in its own panel */
+#rmain>.two{grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+#rmain .quote{grid-column:auto;margin:0;gap:6px}
+#rmain .quote label{position:relative;margin:0;cursor:pointer}
+#rmain .quote label input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+#rmain .quote label span{display:flex;align-items:center;min-height:42px;padding:0 10px;border:1px solid var(--ln);border-radius:12px;background:var(--card);font-size:13px}
+#rmain .quote label input:checked+span{background:var(--a);color:#fff}
+#rmain .quote button{width:44px;min-height:42px}
+#rmain .rate{display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;min-width:0}.rate .step{flex:1;min-width:0}.rate .step input{flex:1;margin:0}.rate .step button{width:44px;margin:0}
+@media(max-width:899px){
+ .p-co,.p-cl,#rmain>.two{background:var(--card);border-radius:16px;padding:8px}
+ #rmain>.two{margin-top:0}
+ .p-co .chips button:not(.on),.p-cl .chips button:not(.on),#rmain>.two input,#rmain>.two button,#rmain>.two .quote label input:not(:checked)+span{background:var(--bg)}
+ .picks small,#rmain>label{font-size:12px;line-height:18px;text-transform:uppercase;letter-spacing:.6px}
+ .picks small{margin:0 0 4px}#rmain>label input{text-transform:none;letter-spacing:0;font-weight:700;text-align:center;margin-top:4px}
+ #rmain>label input,#w-sh button{height:46px;min-height:46px}
+ #rout>div,#rout>label{border-radius:16px;background:var(--card)}#rout>div{border:1px solid var(--ln)}
+ #rmain .step button{width:46px}#rmain .rate .step button,#rmain .quote button{width:42px}
+}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
