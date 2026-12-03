@@ -171,6 +171,25 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
  #rout>div,#rout>label{border-radius:16px;background:var(--card)}#rout>div{border:1px solid var(--ln)}
  #rmain .step button{width:46px}#rmain .rate .step button,#rmain .quote button{width:42px}
 }
+/* motion: short, and switched off for anyone who asks their device to reduce it */
+@media(prefers-reduced-motion:no-preference){
+ #calc:not([hidden]){animation:in .2s ease-out}
+ #home .wrap{animation:rise .32s cubic-bezier(.2,.8,.3,1) backwards}
+ #home .wrap:nth-child(3n+2){animation-delay:.03s}#home .wrap:nth-child(3n){animation-delay:.06s}#home .wrap:nth-child(n+4){animation-delay:.08s}#home .wrap:nth-child(n+7){animation-delay:.12s}#home .wrap:nth-child(n+10){animation-delay:.16s}#home .wrap:nth-child(n+13){animation-delay:.2s}
+ #tool:not([hidden]){animation:slide .24s cubic-bezier(.2,.8,.3,1)}
+ .chips button.on,#tabs button.on,#edmodes button.on,#rmain .quote input:checked+span{animation:pop .24s ease-out}
+ #list li,#hint button,#pages .page{animation:rise .24s ease-out backwards}
+ #done:not([hidden]),#msg:not(:empty),#update:not([hidden]){animation:rise .3s cubic-bezier(.2,.8,.3,1)}
+ .card i{transition:transform .18s}.card:active i{transform:scale(1.18) rotate(-6deg)}
+ #ckeys button{transition:transform .1s,filter .1s,border-radius .1s}#ckeys button:active{transform:scale(.88);filter:brightness(1.35);border-radius:22px}
+ .chips button{transition:transform .08s,background-color .18s,color .18s}
+ #fxget:disabled,#hard:disabled{animation:blink .7s ease-in-out infinite alternate}
+}
+@keyframes rise{from{opacity:0;transform:translateY(14px) scale(.97)}}@keyframes slide{from{opacity:0;transform:translateX(28px)}}
+@keyframes pop{45%{transform:scale(1.09)}}@keyframes blink{to{opacity:.25}}
+/* pick any file is just an upload icon; on the phone it shares the line with the version button */
+#home label.pick{display:flex;align-items:center;justify-content:center;width:52px;height:44px;padding:0;margin:0;color:var(--a);border-width:1.5px;border-radius:14px;position:relative;z-index:1;cursor:pointer}
+@media(max-width:899px){#home label.pick{width:48px;height:30px;padding:0;margin-top:-32px;border-radius:999px}#home>.grid{margin-top:10px}}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>

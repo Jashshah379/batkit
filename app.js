@@ -1,10 +1,9 @@
 const $=id=>document.getElementById(id);
 // heavy libraries load only when first needed, so the app opens quickly
 let libs;
-const need=()=>libs||(libs=Promise.all(['pdf-lib.min.js','pdf.min.js','jszip.min.js','qpdf.js'].map(src=>new Promise((ok,no)=>{
+const need=()=>libs||(libs=Promise.all(['pdf-lib.min.js','pdf.min.js','qpdf.js'].map(src=>new Promise((ok,no)=>{
  const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no(Error('Could not load the app files. Open once while online.'))};document.head.append(s)})))
  .then(()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js'}).catch(e=>{libs=null;throw e}));
-setTimeout(()=>need().catch(()=>{}),300);
 try{localStorage.removeItem('theme')}catch(e){}
 const fmt='<label>Format<select id="f"><option value="jpeg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option></select></label>';
 const q='<label>Quality<select id="q"><option value=".85">High</option><option value=".7" selected>Medium</option><option value=".5">Small file</option></select></label>';
@@ -150,7 +149,7 @@ function list(){$('list').innerHTML='';files.forEach((f,i)=>{const li=document.c
 const info={'Under 200 KB':['⚡','Preset for portals'],'KYC copy':['🪪','Preset: watermark'],'Compress images':['📉','Smaller photos'],'Convert images':['🔄','JPG, PNG, WebP'],'Merge PDFs':['📚','Join into one file'],'Unlock PDF':['🔓','Remove a password you know'],'Images to PDF':['📄','Photos into a PDF'],'Split PDF':['✂️','Pull out pages'],'Organise pages':['🗂️','Reorder, rotate, delete'],'Compress PDF':['🗜️','Shrink scans'],'Watermark':['💧','On PDFs and photos'],'PDF to images':['🖼️','Save pages as JPG']};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return {}}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let curName;
-function openTool(name){cur=tools[name];curName=name;files=[];pages=[];job++;$('run').disabled=false;reset();list();$('title').textContent=name;$('file').value='';$('file').accept=cur.accept;$('file').multiple=!cur.one;
+function openTool(name){need().catch(()=>{});cur=tools[name];curName=name;files=[];pages=[];job++;$('run').disabled=false;reset();list();$('title').textContent=name;$('file').value='';$('file').accept=cur.accept;$('file').multiple=!cur.one;
  $('opts').innerHTML=cur.opts||'';const saved=store.get('opts')[name]||{};
  for(const el of $('opts').querySelectorAll('select'))if(saved[el.id]!==undefined)el.value=saved[el.id];
  $('home').hidden=true;$('tool').hidden=false;scrollTo(0,0)}
@@ -158,7 +157,7 @@ function used(){const u=store.get('uses'),o=store.get('opts');u[curName]=(u[curN
  o[curName]={};for(const el of $('opts').querySelectorAll('select'))o[curName][el.id]=el.value;store.set('opts',o)}
 // most used first; ties keep the default order above
 function renderHome(){const u=store.get('uses'),names=Object.keys(info).sort((a,b)=>(u[b]||0)-(u[a]||0));
- $('home').innerHTML='<label class="pick">✨ Pick any file<input type="file" id="any" multiple accept="application/pdf,image/*"></label><div id="hint"></div>';
+ $('home').innerHTML='<label class="pick" title="Pick any file"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><input type="file" id="any" aria-label="Pick any file" multiple accept="application/pdf,image/*"></label><div id="hint"></div>';
  const grid=document.createElement('div');grid.className='grid';$('home').append(grid);
  for(const name of names){const wrap=document.createElement('div'),b=document.createElement('button');wrap.className='wrap';b.className='card';
   b.innerHTML=`<i>${info[name][0]}</i><b>${name}</b><small>${info[name][1]}</small>`;b.onclick=()=>openTool(name);
@@ -225,7 +224,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
  const ok=got.filter(fits);if(ok.length){files=cur.one?ok.slice(0,1):files.concat(ok);reset();list();thumbs()}
  if(ok.length<got.length)$('msg').textContent='Some files are the wrong type for this tool.'});
 // self-update: look for a new version on open, on return to the app and hourly; reload only when nothing would be lost
-const VERSION='v43';
+const VERSION='v45';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
@@ -242,7 +241,7 @@ $('update').onclick=()=>location.reload();
 $('hard').onclick=async()=>{const b=$('hard'),fail=()=>{b.disabled=false;b.textContent='Could not refresh. Check internet and retry'};
  b.disabled=true;b.textContent='Refreshing…';
  try{// fetch everything first, so a poor connection never leaves the app without its offline copy
-  await Promise.all(['./','index.html','app.js','tools.js','rap.js','calc.js','prices.json','sw.js','manifest.json','qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js','jszip.min.js','icon-180.png','icon-512.png']
+  await Promise.all(['./','index.html','app.js','tools.js','rap.js','calc.js','prices.json','sw.js','manifest.json','qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js','icon-180.png','icon-512.png']
    .map(async u=>{const r=await fetch(u,{cache:'reload'});if(!r.ok)throw 0;await r.arrayBuffer()}));
   if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.unregister()}
   if(self.caches)for(const n of await caches.keys())if(/^(batkit|filekit)-v\d+$/.test(n))await caches.delete(n);

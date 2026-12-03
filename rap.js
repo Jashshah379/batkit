@@ -86,7 +86,9 @@ function fromTarget(id){const t=+$(id).value.replace(/[^\d.]/g,''),ct=+$('ct').v
  pctShow(+pct.toFixed(2));exact={key:stoneKey(),pct};calc()}
 
 // desktop price table for the current size; click a cell to pick colour and clarity
-function grid(){const ct=+$('ct').value,sh=$('sh').value,table=$('rgrid');table.innerHTML='';
+const wide=matchMedia('(min-width:900px)');wide.addEventListener('change',()=>calc());
+function grid(){if(!wide.matches)return;
+ const ct=+$('ct').value,sh=$('sh').value,table=$('rgrid');table.innerHTML='';
  const any=list&&ct>0&&COL.some(c=>CLA.some(k=>price(sh,ct,c,k)!=null));
  $('rgtitle').textContent=any?`${SHAPE[sh]} ${ct} ct · list US$ per ct`:'';
  if(!any)return;
@@ -99,10 +101,13 @@ function grid(){const ct=+$('ct').value,sh=$('sh').value,table=$('rgrid');table.
 const btn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn(b);return b};
 Object.entries(get('rapForm',{})).forEach(([k,v])=>{if(KEEP.includes(k))$(k).value=v});
 if($('sh').selectedIndex<0)$('sh').value='R'; // an older visit may have saved a shape that no longer exists
+// the prices blink in when the stone changes
+const still=matchMedia('(prefers-reduced-motion:reduce)');
+function flash(){if(still.matches)return;for(const el of $('rout').querySelectorAll('b,input'))el.animate?.([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'})}
 // phone: every choice is a button, in step with the hidden dropdowns used on a laptop
 const chips={};
 for(const id of ['sh','co','cl']){const w=$('w-'+id),sel=$(id);
- [...sel.options].forEach((o,i)=>{const d=btn(o.text,()=>{sel.selectedIndex=i;calc()});d.type='button';w.append(d)});
+ [...sel.options].forEach((o,i)=>{const d=btn(o.text,()=>{sel.selectedIndex=i;calc();flash()});d.type='button';w.append(d)});
  chips[id]=()=>[...w.children].forEach((d,k)=>{d.classList.toggle('on',k==sel.selectedIndex);d.setAttribute('aria-pressed',k==sel.selectedIndex)})}
 for(const b of document.querySelectorAll('[data-step]'))b.onclick=e=>{e.preventDefault();pctShow(Math.max(-100,+(pctValue()+ +b.dataset.step).toFixed(2)));exact=null;calc()};
 // swipe across a box: right adds, left takes away. A tap still opens the keyboard

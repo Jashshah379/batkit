@@ -53,7 +53,7 @@ function press(k){
  else if(k=='ac'){expr='';done=false}
  else if(k=='='){if(done||!expr)return;const e=expr.replace(/[+\-×÷.]$/,''),v=value(e);if(v===null)return;
   if(!Number.isFinite(v)){expr='';return draw('Cannot divide by 0')}
-  const r=plain(v);if(e!=r){hist=hist.concat({d:today(),e,r}).slice(-200);save();drawHist()}expr=r;done=true}
+  const r=plain(v);if(e!=r){hist=hist.concat({d:today(),e,r}).slice(-200);save();drawHist()}expr=r;done=true;if(!matchMedia('(prefers-reduced-motion:reduce)').matches){$('chist').lastElementChild?.animate?.([{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{duration:260,easing:'ease-out'});$('cout').animate?.([{transform:'scale(.9)',opacity:.4},{transform:'none',opacity:1}],{duration:200,easing:'ease-out'})}}
  else if(k=='copy'){const v=value(expr);if(Number.isFinite(v)&&navigator.clipboard)navigator.clipboard.writeText(plain(v)).then(()=>{$('cexpr').textContent='Copied'},()=>{});return}
  else if(k=='clear'){if(hist.length&&confirm('Clear calculator history?')){hist=[];save();drawHist()}return}
  else if(k=='full'){$('calc').classList.toggle('full');drawHist();return}
