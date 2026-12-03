@@ -86,17 +86,21 @@ function price(shape,ct,colour,clarity){
  const col=small?[0,0,0,1,1,2,3,4,5,6,7][CLA.indexOf(clarity)]:CLA.indexOf(clarity);
  const v=b.rows[row]?.[col];return v==null?null:shape=='C'?v:Math.round(v*100)}
 
-const usd=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2});
-const inr=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:0});
+const two={minimumFractionDigits:2,maximumFractionDigits:2};
+const usd=n=>'$'+n.toLocaleString('en-US',two);
+const inr=n=>'₹'+n.toLocaleString('en-IN',two);
+// percent is signed. The iPhone number pad has no minus key, so a number typed without + is a discount
+const DEF=-50,pctValue=()=>{const t=$('pc').value.trim(),n=Math.abs(parseFloat(t.replace(/^[+\-−]/,'')));return t===''||isNaN(n)?DEF:t[0]=='+'?n:-n};
+const pctShow=v=>{$('pc').value=(v>0?'+':'')+(+(v||0).toFixed(2))};
+// show two decimals without ever rounding away something that was typed
+const pad=id=>{const v=$(id).value.trim();if(/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(v))$(id).value=(+v).toFixed(2)};
 const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
 const field=(id,label,ph,mode='decimal')=>`<label>${label}<input id="${id}" inputmode="${mode}" placeholder="${ph}" autocomplete="off"></label>`;
 $('rap').innerHTML=`<div id="rmain"><div class="rbar"><div id="rinfo"></div><button id="rmenu" aria-label="Import or export price list">⇅</button></div><div id="ractions" hidden><label class="pick">Import PDF / Excel<input type="file" id="rf" accept="application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><button id="rexport">Export list</button></div>
-<form id="runlock" class="lockbox" hidden><b id="rltitle"></b><input id="rlpw" type="password" placeholder="Password" autocomplete="current-password"><button class="go">Unlock prices</button><p id="rlmsg"></p></form>
-<details id="rlock"><summary>Make locked copy for other devices</summary><p>Use a long password, such as five random words. Anyone can download the locked file and keep guessing.</p><input id="rp1" type="password" placeholder="New password (16+ characters)" autocomplete="new-password"><input id="rp2" type="password" placeholder="Type it again" autocomplete="new-password"><button id="rmake">Make locked copy</button><p id="rpmsg"></p></details>
 <label>Carat<input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"></label>
 <div class="picks">${[['sh','Shape'],['co','Colour'],['cl','Clarity']].map(([i,t])=>`<small>${t}</small><div class="chips" id="w-${i}"></div>`).join('')}</div>
 <div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option><option value="C">Parcel</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
-<div class="two"><label>Type<select id="sg"><option value="-1">Discount</option><option value="1">Premium</option></select></label><label>Percent<span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="pc" inputmode="decimal" placeholder="0" autocomplete="off"><button type="button" data-step="0.5" aria-label="More">+</button></span></label>
+<div class="two"><label class="full">Percent (− discount, + premium)<span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="pc" inputmode="decimal" autocomplete="off"><button type="button" data-step="0.5" aria-label="More">+</button><button type="button" id="flip" aria-label="Switch between discount and premium">±</button></span></label>
 ${field('fx','₹ per US$',"Today's rate")}${field('ov','Own list price/ct','Optional')}</div>
 <div class="fxrow"><span id="fxinfo"></span><button id="fxget">Get latest</button></div>
 <details><summary>Work back from a target price</summary><div class="two"><label>Target is<select id="rv"><option value="ct">US$ per ct</option><option value="usd">Total US$</option><option value="inr">Total ₹</option></select></label>${field('rt','Target amount','')}</div><button id="rsolve">Set the percent</button><p id="rvmsg"></p></details>
@@ -132,17 +136,17 @@ async function fxFetch(force){
   $('fx').value=v.toFixed(2);fxMeta={auto:true,at:j.time_last_update_unix*1000,checked:Date.now()};set('rapFx',fxMeta);calc();fxInfo()}
  catch(e){if(force)fxInfo('Could not get the rate. Check your internet.')}}
 
-const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','sg','pc','fx','ct','ov'];
-const pctText=p=>`${p<0?'-':'+'}${+Math.abs(p).toFixed(2)}%`;
+const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','fx','ct','ov'];
+const pctText=p=>`${p<0?'-':'+'}${Math.abs(p).toFixed(2)}%`;
 function calc(){
  set('rapForm',Object.fromEntries(KEEP.map(i=>[i,$(i).value])));
- const ct=+$('ct').value,pct=+$('pc').value||0,fx=+$('fx').value||0,ov=+$('ov').value;
+ const ct=+$('ct').value,pct=pctValue(),fx=+$('fx').value||0,ov=+$('ov').value;
  grid();
  for(const k in chips)chips[k]();
  const rap=ov>0?ov:ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null;
  if(!(ct>0)){$('rout').textContent='Enter the carat.';return}
  if(!rap){$('rout').textContent=list?'No list price for this stone. Use the override.':'Tap ⇅ to import the price list, or type an override.';return}
- const signed=+$('sg').value*pct,per=rap*(1+signed/100);if(!(per>=0)){$('rout').textContent='Check the percent.';return}
+ const per=rap*(1+pct/100);if(!(per>=0)){$('rout').textContent='Check the percent.';return}
  const total=per*ct;
  $('rout').innerHTML=`<div><small>List/ct</small><b>${usd(rap)}</b></div><div><small>Price/ct</small><b>${usd(per)}</b></div><div><small>Total</small><b>${usd(total)}</b></div><div><small>INR</small><b>${fx?inr(total*fx):'Add rate'}</b></div>`;
 }
@@ -164,18 +168,22 @@ function solve(){const ct=+$('ct').value,ov=+$('ov').value,fx=+$('fx').value,t=+
  if(!(t>0))return say('Type the target amount.');
  if(mode=='inr'&&!(fx>0))return say('Add the ₹ rate first.');
  const per=mode=='ct'?t:mode=='usd'?t/ct:t/fx/ct,p=(per/rap-1)*100;
- $('sg').value=p>0?'1':'-1';$('pc').value=+Math.abs(p).toFixed(2);calc();say(`${pctText(p)} to list`)}
+ pctShow(+p.toFixed(2));calc();say(`${pctText(p)} to list`)}
 
 const btn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn(b);return b};
-function download(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click()}
 Object.entries(get('rapForm',{})).forEach(([k,v])=>{if(KEEP.includes(k))$(k).value=v});
 // phone: every choice is a button, in step with the hidden dropdowns used on a laptop
 const chips={};
 for(const id of ['sh','co','cl']){const w=$('w-'+id),sel=$(id);
  [...sel.options].forEach((o,i)=>{const d=btn(o.text,()=>{sel.selectedIndex=i;calc()});d.type='button';w.append(d)});
  chips[id]=()=>[...w.children].forEach((d,k)=>{d.classList.toggle('on',k==sel.selectedIndex);d.setAttribute('aria-pressed',k==sel.selectedIndex)})}
-for(const b of document.querySelectorAll('[data-step]'))b.onclick=e=>{e.preventDefault();$('pc').value=Math.max(0,+((+$('pc').value||0)+ +b.dataset.step).toFixed(2));calc()};
-$('rap').addEventListener('input',e=>{if(['rf','rv','rt','rlpw','rp1','rp2'].includes(e.target.id))return;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
+for(const b of document.querySelectorAll('[data-step]'))b.onclick=e=>{e.preventDefault();pctShow(Math.max(-100,+(pctValue()+ +b.dataset.step).toFixed(2)));calc()};
+$('flip').onclick=e=>{e.preventDefault();pctShow(-pctValue());calc()};
+// every visit starts at -50.00; tapping the box selects it so typing replaces it
+pctShow(DEF);$('pc').onfocus=()=>setTimeout(()=>$('pc').select());$('pc').onchange=()=>{pctShow(pctValue());calc()};
+for(const id of ['ct','fx','ov','rt'])$(id).addEventListener('change',()=>pad(id));
+['ct','fx','ov'].forEach(pad);void 0;
+$('rap').addEventListener('input',e=>{if(['rf','rv','rt'].includes(e.target.id))return;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
 $('fxget').onclick=()=>fxFetch(true);$('rsolve').onclick=solve;
 $('rf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;info('Reading…');
  try{const next=await parse(f);list=next;const ok=set('rap',next);await keep(f);info(ok?'':'Loaded, but this device could not store it.');$('ractions').hidden=true;calc()}
@@ -197,37 +205,7 @@ info();calc();fxInfo();
  set('rapBuiltin',p.date+'/'+p.blocks.length)}catch(e){}})();
 window.rapPrice=price;
 
-// locked copy: the price list encrypted with a password (PBKDF2 + AES-GCM). Only this file is ever meant to be uploaded.
-const LOCKED='rap-locked.json',ROUNDS=1e6;
-const b64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
-const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-async function lockKey(password,salt){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(password.normalize()),'PBKDF2',false,['deriveKey']);
- return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:ROUNDS},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-$('rmake').onclick=async()=>{const p=$('rp1').value,say=m=>$('rpmsg').textContent=m;
- if(!list)return say('Import your Excel file first.');
- if(p.length<16)return say('Use at least 16 characters.');
- if(p!==$('rp2').value)return say('The two passwords do not match.');
- say('Locking…');
- const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
- const data=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await lockKey(p,salt),new TextEncoder().encode(JSON.stringify(list))));
- const file=new File([JSON.stringify({batkit:'rap-locked',salt:b64(salt),iv:b64(iv),data:b64(data)})],LOCKED,{type:'application/json'});
- set('rapLockId',b64(iv));$('rp1').value=$('rp2').value='';$('runlock').hidden=true;
- say('Locked copy ready. Upload rap-locked.json to GitHub. ');
- $('rpmsg').append(btn('Save the file',async()=>{if(navigator.maxTouchPoints>1&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name=='AbortError')return}}download(file)}))};
-let locked=null;
-// offer to unlock when the site holds a copy this device has not opened yet
-async function lookLocked(){try{const r=await fetch(LOCKED,{cache:'no-store'});if(!r.ok)return;const j=await r.json();
-  if(j.batkit!='rap-locked')return;locked=j;const fresh=!list||get('rapLockId','')!=j.iv;
-  $('runlock').hidden=!fresh;$('rltitle').textContent=list?'A different price list is on the site':'Price list is on the site, locked'}catch(e){}}
-$('runlock').onsubmit=async e=>{e.preventDefault();const say=m=>$('rlmsg').textContent=m;if(!locked||!$('rlpw').value)return;say('Unlocking…');
- try{const key=await lockKey($('rlpw').value,unb64(locked.salt));
-  const next=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(locked.iv)},key,unb64(locked.data))));
-  if(!next.blocks?.length)throw 0;
-  list=next;const ok=set('rap',next);set('rapLockId',locked.iv);$('rlpw').value='';say('');$('runlock').hidden=true;
-  info(ok?'':'Loaded, but this device could not store it.');calc()}
- catch(err){say('Wrong password, or the file is damaged.')}};
-lookLocked();
 for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{const rap=b.dataset.tab=='rap';
- $('rap').hidden=!rap;$('files').hidden=rap;for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);set('tab',b.dataset.tab);if(rap){calc();info();fxInfo();fxFetch();lookLocked()}};
+ $('rap').hidden=!rap;$('files').hidden=rap;for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);set('tab',b.dataset.tab);if(rap){calc();info();fxInfo();fxFetch()}};
 if(get('tab')=='rap')document.querySelector('#tabs [data-tab=rap]').click();
 })();
