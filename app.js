@@ -5,11 +5,7 @@ const need=()=>libs||(libs=Promise.all(['pdf-lib.min.js','pdf.min.js','jszip.min
  const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no(Error('Could not load the app files. Open once while online.'))};document.head.append(s)})))
  .then(()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js'}).catch(e=>{libs=null;throw e}));
 setTimeout(()=>need().catch(()=>{}),300);
-const themes=['','dark','light'];
-function theme(t){if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;
- $('theme').textContent={'':'◐ Auto',dark:'🌙 Dark',light:'☀️ Light'}[t];try{t?localStorage.theme=t:localStorage.removeItem('theme')}catch(e){}}
-theme(document.documentElement.dataset.theme||'');
-$('theme').onclick=()=>theme(themes[(themes.indexOf(document.documentElement.dataset.theme||'')+1)%3]);
+try{localStorage.removeItem('theme')}catch(e){}
 const fmt='<label>Format<select id="f"><option value="jpeg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option></select></label>';
 const q='<label>Quality<select id="q"><option value=".85">High</option><option value=".7" selected>Medium</option><option value=".5">Small file</option></select></label>';
 const size='<label>Longest side<select id="s"><option value="0">Keep original</option><option>2560</option><option>1600</option><option>1080</option></select></label>';
@@ -187,5 +183,14 @@ $('run').onclick=async()=>{reset();if(!files.length)return $('msg').textContent=
  $('run').disabled=$('back').disabled=false};
 $('save').onclick=async()=>{if(navigator.canShare?.({files:out})){try{await navigator.share({files:out});return}catch(e){if(e.name=='AbortError')return}}
  for(const f of out){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}};
+// drag files anywhere: into the open tool, or onto the home screen for suggestions
+const fits=f=>cur.accept.split(',').some(a=>a=='image/*'?f.type.startsWith('image/'):isPdf(f));
+addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');
+ const got=[...e.dataTransfer.files];if(!got.length||$('files').hidden||$('run').disabled)return;
+ if($('tool').hidden)return suggest(got);
+ const ok=got.filter(fits);if(ok.length){files=cur.one?ok.slice(0,1):files.concat(ok);reset();list();thumbs()}
+ if(ok.length<got.length)$('msg').textContent='Some files are the wrong type for this tool.'});
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>$('off').textContent='Offline setup failed');
  navigator.serviceWorker.ready.then(()=>$('off').textContent='✓ Ready to use offline')}

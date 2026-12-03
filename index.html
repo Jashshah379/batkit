@@ -1,6 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="color-scheme" content="light dark"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>try{const t=localStorage.theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="BatKit">
 <link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json"><title>BatKit</title>
@@ -36,7 +35,9 @@ body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 #tabs{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;max-width:520px;margin:auto;padding:8px 16px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--ln)}
 #tabs button{margin:0}#tabs .on{background:var(--a);color:#fff}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.two input,.two select{color:var(--tx)}
-#rinfo{text-align:center;font-size:13px;color:var(--mu);margin:8px}
+.rbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}#rinfo{font-size:13px;color:var(--mu)}
+#rmenu{width:44px;min-height:44px;margin:0;padding:0;flex:none;font-size:20px;color:var(--a)}
+#ractions:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#ractions>*{margin:0;padding:12px;font-size:15px;border:1px solid var(--ln);border-radius:14px;background:var(--card);color:var(--tx);text-align:center}
 #rout{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;text-align:center}#rout>div{background:var(--card);border-radius:14px;padding:10px}#rout small{display:block;color:var(--mu)}#rout b{font-size:20px}#rout:not(:has(div)){display:block}
 .wheels{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;text-align:center}.wheels small{color:var(--mu)}
 .wheel{height:120px;overflow-y:scroll;scroll-snap-type:y mandatory;background:var(--card);border-radius:14px;padding:40px 4px;scrollbar-width:none;overscroll-behavior:contain;position:relative}
@@ -46,10 +47,20 @@ button,.pick{transition:transform .08s,background-color .15s;touch-action:manipu
 input:focus,select:focus{outline:2px solid var(--a);outline-offset:-1px}
 #tool:not([hidden]),#home,#rap:not([hidden]){animation:in .16s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-#theme{position:absolute;right:16px;top:calc(20px + env(safe-area-inset-top));width:auto;min-height:40px;margin:0;padding:6px 12px;font-size:14px}
 body{position:relative}#tabs{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+body.drag{outline:3px dashed var(--a);outline-offset:-8px}
+@media(min-width:900px){
+ body{max-width:1100px;padding-left:32px;padding-right:32px;padding-top:28px;padding-bottom:40px}
+  #tabs{position:absolute;top:24px;bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:320px;padding:0;border:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+ #files,#rap{margin-top:20px}
+ #home>.grid{grid-template-columns:repeat(4,1fr);gap:14px}
+ #tool{max-width:640px;margin:0 auto}#pages{grid-template-columns:repeat(4,1fr)}
+ #rap:not([hidden]){display:grid;grid-template-columns:1fr 1fr;column-gap:32px;align-content:start;align-items:start}
+ #rside{position:sticky;top:20px}
+ button,.pick{cursor:pointer}.card:hover,.pick:hover{border-color:var(--a)}
+}
 </style></head><body>
-<h1>BatKit</h1><button id="theme"></button><div id="off">Preparing offline use…</div>
+<h1>BatKit</h1><div id="off">Preparing offline use…</div>
 <div id="files"><div id="home"></div>
 <div id="tool" hidden><button id="back">‹ All tools</button><h2 id="title"></h2>
 <label class="pick">＋ Choose files<input type="file" id="file"></label><ul id="list"></ul><div id="opts"></div>

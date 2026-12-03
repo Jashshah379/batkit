@@ -45,23 +45,23 @@ function price(shape,ct,colour,clarity){
 const usd=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2});
 const inr=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:0});
 const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
-$('rap').innerHTML=`<label class="pick">＋ Import / update Rap PDF<input type="file" id="rf" accept="application/pdf"></label><div id="rinfo"></div>
+$('rap').innerHTML=`<div><div class="rbar"><div id="rinfo"></div><button id="rmenu" aria-label="Import or export price list">⇅</button></div><div id="ractions" hidden><label class="pick">Import PDF<input type="file" id="rf" accept="application/pdf"></label><button id="rexport">Export PDF</button></div>
 <label>Carat<input id="ct" inputmode="decimal" placeholder="1.00"></label>
 <div class="wheels">${[['sh','Shape'],['co','Colour'],['cl','Clarity'],['wp','%Rap']].map(([i,t])=>`<div><small>${t}</small><div class="wheel" id="w-${i}"></div></div>`).join('')}</div>
 <select id="sh" hidden><option value="R">Round</option><option value="P">Fancy</option></select><select id="co" hidden>${opts(COL)}</select><select id="cl" hidden>${opts(CLA)}</select>
 <select id="wp" hidden></select>
 <div class="two"><label>Type<select id="sg"><option value="-1">Discount</option><option value="1">Premium</option></select></label><label>Percent (type)<input id="pc" inputmode="decimal" placeholder="0"></label>
 <label>₹ per US$<input id="fx" inputmode="decimal" placeholder="Today's rate"></label><label>Rap/ct override<input id="ov" inputmode="decimal" placeholder="Optional"></label></div>
-<div id="rout"></div><button class="go" id="rsave">Save to list</button><div id="rlist"></div>`;
+</div><div id="rside"><div id="rout"></div><button class="go" id="rsave">Save to list</button><div id="rlist"></div></div>`;
 
-function info(msg){$('rinfo').textContent=msg||(list?`Price list dated ${list.date||'(date not found)'}`:'Import your Rap PDF once. It stays on this phone.')}
+function info(msg){$('rinfo').textContent=msg||(list?`Price list dated ${list.date||'(date not found)'}`:'No price list yet. Tap ⇅ to import your PDF.')}
 function calc(){
  set('rapForm',Object.fromEntries(['sh','co','cl','sg','pc','fx'].map(i=>[i,$(i).value])));
  const ct=+$('ct').value,pct=+$('pc').value||0,fx=+$('fx').value||0,ov=+$('ov').value;
  result=null;$('rsave').disabled=true;
  const rap=ov>0?ov:ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null;
  if(!(ct>0)){$('rout').textContent='Enter the carat.';return}
- if(!rap){$('rout').textContent=list?'No list price for this size. Use the override.':'Import the Rap PDF, or type an override.';return}
+ if(!rap){$('rout').textContent=list?'No list price for this size. Use the override.':'Tap ⇅ to import the Rap PDF, or type an override.';return}
  const per=rap*(1+ +$('sg').value*pct/100);if(!(per>=0)){$('rout').textContent='Check the percent.';return}
  const total=per*ct;
  $('rout').innerHTML=`<div><small>Rap/ct</small><b>${usd(rap)}</b></div><div><small>Price/ct</small><b>${usd(per)}</b></div><div><small>Total</small><b>${usd(total)}</b></div><div><small>INR</small><b>${fx?inr(total*fx):'Add rate'}</b></div>`;
@@ -89,9 +89,18 @@ function syncPct(){const v=+$('sg').value*(+$('pc').value||0);$('wp').value=Math
 $('pc').addEventListener('input',syncPct);$('sg').addEventListener('input',syncPct);
 $('rap').addEventListener('input',e=>{if(e.target.id!='rf')calc()});
 $('rf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;info('Reading…');
- try{const next=await parse(f);list=next;info(set('rap',next)?'':'Loaded, but this phone could not store it.');calc()}
+ try{const next=await parse(f);list=next;const ok=set('rap',next);await keep(f);info(ok?'':'Loaded, but this device could not store it.');$('ractions').hidden=true;calc()}
  catch(err){info(err.name=='PasswordException'?'This PDF is locked. Unlock it first.':err.message)}};
 $('rsave').onclick=()=>{if(result){saved.unshift(result);set('rapSaved',saved);draw()}};
+// the imported PDF is kept only on this device, so it can be exported again
+async function keep(f){try{const c=await caches.open('batkit-private');await c.put('my-rap.pdf',new Response(f,{headers:{'x-name':encodeURIComponent(f.name)}}))}catch(e){}}
+let mine=null;
+async function loadMine(){try{const r=await (await caches.open('batkit-private')).match('my-rap.pdf');
+ if(r)mine=new File([await r.blob()],decodeURIComponent(r.headers.get('x-name')||'rap.pdf'),{type:'application/pdf'})}catch(e){}}
+$('rmenu').onclick=async()=>{$('ractions').hidden=!$('ractions').hidden;await loadMine()};
+$('rexport').onclick=async()=>{if(!mine)await loadMine();if(!mine)return info('Import the PDF once more to enable export.');
+ if(navigator.maxTouchPoints>1&&navigator.canShare?.({files:[mine]})){try{await navigator.share({files:[mine]})}catch(e){}return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(mine);a.download=mine.name;a.click()};
 info();calc();draw();
 window.rapPrice=price;
 for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{const rap=b.dataset.tab=='rap';
