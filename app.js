@@ -162,7 +162,23 @@ function renderHome(){const u=store.get('uses'),names=Object.keys(info).sort((a,
  for(const name of names){const wrap=document.createElement('div'),b=document.createElement('button');wrap.className='wrap';b.className='card';
   b.innerHTML=`<i>${info[name][0]}</i><b>${name}</b><small>${info[name][1]}</small>`;b.onclick=()=>openTool(name);
   wrap.append(b);grid.append(wrap)}
+ const wa=document.createElement('div');wa.className='wrap';
+ wa.innerHTML='<button class="card"><i>💬</i><b>WhatsApp chat</b><small>No need to save number</small></button>';
+ wa.firstChild.onclick=()=>{$('wa').showModal();$('wanum').focus()};grid.prepend(wa);
  $('any').onchange=e=>suggest([...e.target.files])}
+// a number typed or pasted any common way -> digits with country code; a bare 10-digit number is Indian
+function waNumber(text){const t=text.trim();let d=t.replace(/\D/g,'');
+ if(t.startsWith('+'))d=d.replace(/^910(?=\d{10}$)/,'91');
+ else if(d.startsWith('00'))d=d.slice(2);
+ else{d=d.replace(/^0(?=\d{10}$)/,'');if(d.length==10)d='91'+d}
+ return d.length>=8&&d.length<=15&&d[0]!='0'?d:null}
+$('waform').onsubmit=e=>{e.preventDefault();const n=waNumber($('wanum').value),m=$('wamsg').value.trim();
+ if(!n)return $('waerr').textContent='Check the number. For outside India, start with + and the country code.';
+ window.open('https://wa.me/'+n+(m?'?text='+encodeURIComponent(m):''),'_blank','noopener');$('wa').close()};
+$('wanum').oninput=()=>$('waerr').textContent='';
+$('waclose').onclick=()=>$('wa').close();
+// the number is not kept anywhere
+$('wa').onclose=()=>{$('waform').reset();$('waerr').textContent=''};
 async function locked(f){try{const d=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;await d.destroy();return false}
  catch(e){if(e.name=='PasswordException')return true;throw e}}
 async function suggest(picked){const hint=$('hint');if(!picked.length)return;hint.textContent='Checking…';
@@ -224,7 +240,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
  const ok=got.filter(fits);if(ok.length){files=cur.one?ok.slice(0,1):files.concat(ok);reset();list();thumbs()}
  if(ok.length<got.length)$('msg').textContent='Some files are the wrong type for this tool.'});
 // self-update: look for a new version on open, on return to the app and hourly; reload only when nothing would be lost
-const VERSION='v47';
+const VERSION='v48';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}

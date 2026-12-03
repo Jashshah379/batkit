@@ -191,6 +191,7 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
 #home label.pick{display:flex;align-items:center;justify-content:center;width:52px;height:44px;padding:0;margin:0;color:var(--a);border-width:1.5px;border-radius:14px;position:relative;z-index:1;cursor:pointer}
 @media(max-width:899px){#home label.pick{width:48px;height:30px;padding:0;margin-top:-32px;border-radius:999px}#home>.grid{margin-top:10px}}
 #rmain .step #less{width:auto;min-width:76px;padding:0 8px;font-size:13px;white-space:nowrap}#rmain .step #less.on{background:var(--a);border-color:var(--a);color:#fff;font-weight:700}
+#wa{width:min(92vw,380px);border:1px solid var(--ln);border-radius:20px;padding:16px;background:var(--card);color:var(--tx);margin-top:8vh}#wa::backdrop{background:#0008}#wa h2{margin:0 0 10px;font-size:18px}#wa input{width:100%;box-sizing:border-box;margin:0 0 8px;font-size:17px;background:var(--bg);color:var(--tx)}#wa small{color:var(--mu)}#wa p{margin:6px 0;min-height:0}#wa button{width:100%;margin:6px 0 0}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
@@ -199,6 +200,12 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
 <button class="go" id="run">Start</button><div id="msg"></div><div id="done" hidden><input id="newname" aria-label="New file name" autocomplete="off"><button class="go" id="save">⬇ Save</button><button class="go" id="share">↗ Share</button><button class="go" id="print">🖨 Print</button></div></div>
 </div><div id="rap" hidden></div><div id="calc" hidden></div>
 <nav id="tabs"><button data-tab="files" class="on">🗂️ Files</button><button data-tab="rap">💎 Price</button><button data-tab="calc">🧮 Calc</button></nav>
+<dialog id="wa" aria-labelledby="watitle"><form id="waform" novalidate><h2 id="watitle">💬 WhatsApp chat</h2>
+<input id="wanum" type="tel" aria-label="Phone number" placeholder="Phone number" autocomplete="off">
+<input id="wamsg" aria-label="Message" placeholder="Message (optional)" autocomplete="off">
+<small>10-digit numbers are taken as India (+91). For others, start with + and the country code.</small>
+<p id="waerr" class="warn" role="alert"></p>
+<button class="go">Open chat</button><button type="button" id="waclose">Cancel</button></form></dialog>
 <div id="printarea"></div>
 <script src="app.js"></script><script src="tools.js"></script><script src="calc.js"></script><script src="rap.js"></script>
 </body></html>
