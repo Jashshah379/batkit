@@ -101,12 +101,73 @@ async function numberRun(){const d=await open(files[0]),font=await d.embedFont(P
   p.drawText(text,{...v.at(x,y),size,font,color:PDFLib.rgb(0,0,0)})});
  return [await pdfFile(d,base(files[0])+'-numbered.pdf')]}
 
+/* ---------- Edit PDF ---------- */
+// marks are kept per page as fractions of the page as seen on screen, so they land in the same place at any size
+let edit={file:null,marks:[],page:1,mode:'text',width:595};
+const EDITS=[['text','Text'],['white','White-out'],['hi','Highlight'],['tick','✓'],['cross','✗']];
+function paint(c,marks){const x=c.getContext('2d'),W=c.width,H=c.height;
+ for(const m of marks){
+  if(m.type=='white'||m.type=='hi'){x.fillStyle=m.type=='white'?'#fff':'rgba(255,225,0,.4)';x.fillRect(m.x*W,m.y*H,m.w*W,m.h*H);continue}
+  x.fillStyle='#000';x.font=`${m.size*W}px Helvetica,Arial,sans-serif`;x.textBaseline='middle';x.textAlign=m.type=='text'?'left':'center';
+  x.fillText(m.type=='text'?m.text:m.type=='tick'?'✓':'✗',m.x*W,m.y*H)}}
+const onPage=n=>edit.marks.filter(m=>m.page==n);
+function redraw(draft){const c=$('edmarks');if(!c)return;c.getContext('2d').clearRect(0,0,c.width,c.height);paint(c,draft?[...onPage(edit.page),draft]:onPage(edit.page))}
+async function editDraw(mine){const stage=$('edstage'),sel=$('edp');stage.innerHTML='';
+ if(edit.file!==files[0]){edit.file=files[0];edit.marks=[];edit.page=1;sel.innerHTML=''}
+ if(!files[0])return;
+ try{await need();const d=await pdfjsLib.getDocument({data:await files[0].arrayBuffer(),isEvalSupported:false}).promise;
+  if(mine!=job)return d.destroy();
+  if(sel.options.length!=d.numPages){sel.innerHTML='';for(let n=1;n<=d.numPages;n++)sel.add(new Option(`Page ${n} of ${d.numPages}`,n))}
+  sel.value=edit.page;
+  const p=await d.getPage(edit.page),one=p.getViewport({scale:1}),v=p.getViewport({scale:1000/one.width}),c=canvas(v.width,v.height),top=canvas(v.width,v.height);
+  await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;await d.destroy();if(mine!=job)return;
+  edit.width=one.width;top.id='edmarks';stage.innerHTML='';stage.append(c,top);redraw();
+  const at=e=>{const r=top.getBoundingClientRect();return {x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)}};
+  const add=m=>{edit.marks.push({page:edit.page,...m});reset();redraw()};
+  let from=null;
+  const box=e=>{const b=at(e);return {page:edit.page,type:edit.mode,x:Math.min(from.x,b.x),y:Math.min(from.y,b.y),w:Math.abs(b.x-from.x),h:Math.abs(b.y-from.y)}};
+  top.onpointerdown=e=>{e.preventDefault();from=at(e);top.setPointerCapture(e.pointerId)};
+  top.onpointermove=e=>{if(from&&(edit.mode=='white'||edit.mode=='hi'))redraw(box(e))};
+  top.onpointercancel=()=>{from=null;redraw()};
+  top.onpointerup=e=>{if(!from)return;const mode=edit.mode;
+   if(mode=='white'||mode=='hi'){const m=box(e);if(m.w>.005&&m.h>.003)add(m);else redraw()}
+   else if(mode=='text'){const text=$('edt').value.trim();if(text)add({type:mode,...at(e),text,size:+$('eds').value/edit.width});else $('msg').textContent='Type the text first, then tap the page.'}
+   else add({type:mode,...at(e),size:+$('eds').value*1.4/edit.width});
+   from=null}}
+ catch(e){if(mine==job&&!showLocked(files[0],e))$('msg').textContent='Cannot open this PDF. It may be damaged.'}}
+function editInit(){edit.file=null;edit.marks=[];edit.mode='text';
+ const bar=$('edmodes');
+ for(const [mode,label] of EDITS){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.mode=mode;
+  b.onclick=()=>{edit.mode=mode;for(const o of bar.children)o.classList.toggle('on',o==b);$('edt').hidden=mode!='text'};bar.append(b)}
+ bar.firstChild.classList.add('on');
+ $('edundo').onclick=()=>{const m=edit.marks.pop();if(!m)return;reset();if(m.page!=edit.page){edit.page=m.page;thumbs()}else redraw()};
+ $('edp').onchange=()=>{edit.page=+$('edp').value;reset();thumbs()}}
+async function editRun(){if(!edit.marks.length)throw Error('Add something to the page first.');
+ const doc=await open(files[0]);let result=doc;
+ // a covered page is turned into a picture, so what is underneath cannot be copied out of the new file
+ const flat=new Set($('edf').checked?edit.marks.filter(m=>m.type=='white').map(m=>m.page):[]);
+ if(flat.size){const view=await pdfjsLib.getDocument({data:await files[0].arrayBuffer(),isEvalSupported:false}).promise,out=await PDFLib.PDFDocument.create();result=out;
+  try{for(let n=1;n<=view.numPages;n++){
+    if(!flat.has(n)){out.addPage((await out.copyPages(doc,[n-1]))[0]);continue}
+    const p=await view.getPage(n),one=p.getViewport({scale:1}),v=p.getViewport({scale:Math.min(2.5,2600/Math.max(one.width,one.height))}),c=canvas(v.width,v.height);
+    await p.render({canvasContext:c.getContext('2d'),viewport:v,intent:'print'}).promise;paint(c,onPage(n));
+    const jpg=await out.embedJpg(await toBytes(c,'image/jpeg',.9));out.addPage([one.width,one.height]).drawImage(jpg,{x:0,y:0,width:one.width,height:one.height})}}
+  finally{await view.destroy()}}
+ const pages=result.getPages();
+ for(const [i,p] of pages.entries()){const marks=onPage(i+1);if(!marks.length||flat.has(i+1))continue;
+  const crop=p.getCropBox(),{width,height}=crop,turn=((p.getRotation().angle%360)+360)%360,side=turn%180?[height,width]:[width,height];
+  const k=Math.min(3,3000/Math.max(...side)),c=canvas(side[0]*k,side[1]*k);paint(c,marks);
+  const png=await result.embedPng(await toBytes(c,'image/png')),at={0:[0,0],90:[width,0],180:[width,height],270:[0,height]}[turn];
+  p.drawImage(png,{x:crop.x+at[0],y:crop.y+at[1],width:side[0],height:side[1],rotate:PDFLib.degrees(turn)})}
+ return [await pdfFile(result,base(files[0])+'-edited.pdf')]}
+
 Object.assign(tools,{
+ 'Edit PDF':{accept:'application/pdf',one:true,preview:editDraw,init:editInit,run:editRun,opts:'<div id="edmodes"></div><input id="edt" placeholder="Text to add, then tap the page" autocomplete="off"><div class="two"><label>Size<select id="eds"><option value="9">Small</option><option value="12" selected>Medium</option><option value="18">Large</option></select></label><label>Page<select id="edp"></select></label></div><div id="edstage" class="stage"></div><button type="button" id="edundo">↶ Undo</button><label class="check"><input type="checkbox" id="edf" checked>Make white-out permanent (page becomes a picture)</label>'},
  'Scan to PDF':{accept:'image/*',preview:scanPreview,run:scanRun,opts:'<label>Look<select id="scm"><option value="bw">Black and white</option><option value="grey">Grey</option><option value="colour">Colour</option></select></label><p>Take or choose photos, then drag the corners to crop. Crop is a rectangle; it does not straighten a tilted photo.</p><div id="scans"></div>'},
  'Sign or stamp':{accept:'application/pdf',one:true,preview:signDraw,init:signInit,run:signRun,opts:'<div class="row"><label>Signature / stamp picture<input type="file" id="sgf" accept="image/*"></label><button id="sgforget">Forget it</button></div><label class="check"><input type="checkbox" id="sgw" checked>Remove white background</label><label>Size<input type="range" id="sgs" min="8" max="70" value="25"></label><label>Page<select id="sgp"></select></label><div class="stage" id="sgstage"></div>'},
  'Page numbers':{accept:'application/pdf',one:true,run:numberRun,opts:'<label>Style<select id="pnf"><option value="n">1</option><option value="of">Page 1 of 10</option></select></label><label>Position<select id="pnp"><option value="bottom">Bottom centre</option><option value="right">Bottom right</option><option value="top">Top centre</option></select></label><label>Start at<input id="pnstart" inputmode="numeric" value="1"></label>'}
 });
-Object.assign(info,{'Scan to PDF':['📷','Photos to clean pages'],'Sign or stamp':['✍️','Add signature to PDF'],'Page numbers':['🔢','Number every page']});
+Object.assign(info,{'Edit PDF':['📝','Text, white-out, ticks'],'Scan to PDF':['📷','Photos to clean pages'],'Sign or stamp':['✍️','Add signature to PDF'],'Page numbers':['🔢','Number every page']});
 
 const plain=openTool;
 openTool=name=>{plain(name);tools[name].init?.()};

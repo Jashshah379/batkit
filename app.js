@@ -172,7 +172,7 @@ async function suggest(picked){const hint=$('hint');if(!picked.length)return;hin
   if(pdfs.length&&pdfs.length<picked.length)note='Pick only PDFs or only images.';
   else if(pdfs.length){let n=0;for(const f of pdfs)if(await locked(f))n++;
    if(n){names=['Unlock PDF'];note=n+' locked PDF(s). Unlock first.'}
-   else names=pdfs.length>1?['Merge PDFs','Watermark','KYC copy']:['Organise pages','Split PDF','Compress PDF','Sign or stamp','Page numbers','Watermark','KYC copy','PDF to images']}
+   else names=pdfs.length>1?['Merge PDFs','Watermark','KYC copy']:['Edit PDF','Organise pages','Split PDF','Compress PDF','Sign or stamp','Page numbers','Watermark','KYC copy','PDF to images']}
   else names=['Under 200 KB','Compress images','Convert images','Images to PDF','Scan to PDF','Watermark','KYC copy']}
  catch(e){note='Could not read that file.'}
  hint.textContent=note||`${picked.length} file(s). What next?`;
@@ -223,7 +223,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
  const ok=got.filter(fits);if(ok.length){files=cur.one?ok.slice(0,1):files.concat(ok);reset();list();thumbs()}
  if(ok.length<got.length)$('msg').textContent='Some files are the wrong type for this tool.'});
 // self-update: look for a new version on open, on return to the app and hourly; reload only when nothing would be lost
-const VERSION='v39';
+const VERSION='v40';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}

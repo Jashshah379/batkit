@@ -87,7 +87,7 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
  #tabs button{text-align:left;border-color:transparent}
  #files,#rap,#update{max-width:1180px}
  #search{display:block;max-width:360px;margin:0 0 16px}
- #home .pick{padding:40px 12px;margin-top:0}
+ #home .pick{padding:14px 12px;margin-top:0}
  #home>.grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:20px}
  #tool{max-width:760px;margin:0 auto}#pages{grid-template-columns:repeat(4,1fr)}
  button,.pick,.row label,summary{cursor:pointer}.card:hover,.pick:hover{border-color:var(--a)}
@@ -140,6 +140,9 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
 .quote input{border-radius:5px!important;accent-color:var(--a);flex:none}
 #pc,#ct,#rout input{touch-action:pan-y;-webkit-user-select:none}#pc:focus,#ct:focus,#rout input:focus{-webkit-user-select:text}
 .quote{justify-content:flex-end}#rmain .quote button{flex:none;width:48px;min-height:40px;padding:0;margin:0;font-size:20px}
+#edmodes{display:flex;gap:6px}#edmodes button{flex:auto;min-width:0;margin:6px 0;padding:8px 4px;font-size:14px}#edmodes button.on{background:var(--a);color:#fff}
+#edstage canvas{max-height:70vh}#edstage #edmarks{position:absolute;left:0;top:0;width:100%;height:100%;max-height:none;border-color:transparent}
+@media(max-width:899px){#home label.pick{padding:9px 12px;font-size:14px;border-radius:14px}}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
