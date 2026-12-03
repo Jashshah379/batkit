@@ -130,6 +130,15 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
 .quote{grid-column:1/-1;display:flex;gap:10px;align-items:center;margin-top:4px}.quote button{flex:1;margin:0;min-height:40px;padding:6px;color:var(--a);font-weight:600}
 #rmain .quote label{display:flex;gap:6px;align-items:center;margin:0;white-space:nowrap}.quote input{width:20px;min-height:20px;margin:0}
 @media(max-width:899px){#rmain .quote input{width:20px;min-height:20px;padding:0}}
+/* roomier on all but short phones */
+@media(max-width:899px) and (min-height:675px){
+ #rside{padding-bottom:8px}#rout{gap:8px}#rout>div,#rout>label{padding:6px 4px}
+ #rmain{gap:8px 10px}#rmain input{min-height:46px}.picks small,#rmain label{font-size:13px}.picks small{margin-bottom:4px}
+ .chips{gap:7px}.chips button,#w-sh button{min-height:41px}#w-sh button{min-height:46px}
+ #rmain>.two{gap:8px;margin-top:0}.step button,.quote button{min-height:46px}.quote{margin-top:0}
+}
+.quote input{border-radius:5px!important;accent-color:var(--a);flex:none}
+#pc{touch-action:pan-y;-webkit-user-select:none}#pc:focus{-webkit-user-select:text}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>

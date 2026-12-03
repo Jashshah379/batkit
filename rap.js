@@ -105,6 +105,16 @@ for(const id of ['sh','co','cl']){const w=$('w-'+id),sel=$(id);
  [...sel.options].forEach((o,i)=>{const d=btn(o.text,()=>{sel.selectedIndex=i;calc()});d.type='button';w.append(d)});
  chips[id]=()=>[...w.children].forEach((d,k)=>{d.classList.toggle('on',k==sel.selectedIndex);d.setAttribute('aria-pressed',k==sel.selectedIndex)})}
 for(const b of document.querySelectorAll('[data-step]'))b.onclick=e=>{e.preventDefault();pctShow(Math.max(-100,+(pctValue()+ +b.dataset.step).toFixed(2)));exact=null;calc()};
+// swipe across the percent box: right adds, left takes away, half a point every 12px. A tap still opens the keyboard
+{const el=$('pc');let from=null;
+ el.addEventListener('pointerdown',e=>{from=e.pointerType!='mouse'&&document.activeElement!=el?{x:e.clientX,v:pctValue(),moved:false}:null});
+ el.addEventListener('pointermove',e=>{if(!from)return;const dx=e.clientX-from.x;
+  if(!from.moved){if(Math.abs(dx)<8)return;from.moved=true;el.setPointerCapture(e.pointerId)}
+  const v=Math.max(-100,+(from.v+Math.trunc(dx/12)*.5).toFixed(2));if(v!=pctValue()){pctShow(v);exact=null;calc()}});
+ el.addEventListener('pointercancel',()=>from=null);el.addEventListener('pointerup',()=>setTimeout(()=>from=null));
+ // a swipe must not count as a tap
+ el.addEventListener('touchend',e=>{if(from?.moved)e.preventDefault()});
+ el.addEventListener('click',e=>{if(from?.moved){e.preventDefault();el.blur()}})}
 // every visit starts at -50.00; tapping the box selects it so typing replaces it
 pctShow(DEF);$('pc').onfocus=()=>setTimeout(()=>$('pc').select());$('pc').onchange=()=>{pctShow(pctValue());calc()};
 for(const id of TARGETS){const el=$(id);
