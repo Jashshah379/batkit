@@ -29,8 +29,24 @@ async function parseXlsx(file){
   (b.rows[r.F]||(b.rows[r.F]=Array(11).fill(null)))[k]=v}
  const good=Object.values(blocks);
  if(good.length<20||good.some(b=>Object.keys(b.rows).length!=10||Object.values(b.rows).some(row=>row.includes(null))))throw bad();
+ // optional Parcel sheet: US$ per carat (not hundreds), two size tables side by side
+ const parcel=await sheet('Parcel');
+ if(parcel){const found=parcelBlocks(parcel);if(!found)throw bad();good.push(...found)}
  const title=(await sheet('Rounds'))?.[0]?.A||'';
  return {date:(title.match(/\d\d\/\d\d\/\d{4}/)||[''])[0],blocks:good}}
+
+function parcelBlocks(rows){
+ const letters=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'],blocks=[];let open=[];
+ const heads=['VVS','VS','SI1','SI2','SI3','I1','I2','I3'];
+ for(const r of rows){
+  for(let i=0;i<letters.length;i++){const m=String(r[letters[i]]??'').match(/^Parcel\s+(\d*\.?\d*)\s*-\s*(\d*\.\d+)\s*ct/);if(!m)continue;
+   // "-0.01" means below 0.01 ct
+   const b={shape:'C',lo:m[1]?+m[1]:0,hi:m[1]?+m[2]:+m[2]-.001,rows:{},at:i};open=open.filter(o=>o.at!=i).concat(b);blocks.push(b)}
+  for(const b of open){const label=r[letters[b.at]],v=heads.map((h,k)=>r[letters[b.at+1+k]]);
+   if(label=='Color'){if(v.join()!=heads.join())return null}
+   else if(/^(D-F|G-H|I-J|K-L|M-N)$/.test(label)){if(!v.every(x=>+x>0))return null;b.rows[label]=v.map(Number)}}}
+ if(!blocks.length||blocks.some(b=>Object.keys(b.rows).length!=5))return null;
+ return blocks.map(({at,...b})=>b)}
 
 async function parse(file){
  await need();
@@ -65,9 +81,10 @@ async function parse(file){
 function price(shape,ct,colour,clarity){
  const c=Math.floor(ct*100+1e-6)/100,b=list?.blocks.find(b=>b.shape==shape&&c>=b.lo&&c<=b.hi);if(!b)return null;
  const small=Object.keys(b.rows).length==5;
+ if(shape=='C'&&clarity=='IF')return null; // parcel tables start at VVS
  const row=small?['D-F','D-F','D-F','G-H','G-H','I-J','I-J','K-L','K-L','M-N'][COL.indexOf(colour)]:colour;
  const col=small?[0,0,0,1,1,2,3,4,5,6,7][CLA.indexOf(clarity)]:CLA.indexOf(clarity);
- const v=b.rows[row]?.[col];return v==null?null:Math.round(v*100)}
+ const v=b.rows[row]?.[col];return v==null?null:shape=='C'?v:Math.round(v*100)}
 
 const usd=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2});
 const inr=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:0});
@@ -75,7 +92,7 @@ const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
 $('rap').innerHTML=`<div><div class="rbar"><div id="rinfo"></div><button id="rmenu" aria-label="Import or export price list">⇅</button></div><div id="ractions" hidden><label class="pick">Import PDF / Excel<input type="file" id="rf" accept="application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><button id="rexport">Export list</button></div>
 <label>Carat<input id="ct" inputmode="decimal" placeholder="1.00"></label>
 <div class="wheels">${[['sh','Shape'],['co','Colour'],['cl','Clarity'],['wp','%Rap']].map(([i,t])=>`<div><small>${t}</small><div class="wheel" id="w-${i}"></div></div>`).join('')}</div>
-<select id="sh" hidden><option value="R">Round</option><option value="P">Fancy</option></select><select id="co" hidden>${opts(COL)}</select><select id="cl" hidden>${opts(CLA)}</select>
+<select id="sh" hidden><option value="R">Round</option><option value="P">Fancy</option><option value="C">Parcel</option></select><select id="co" hidden>${opts(COL)}</select><select id="cl" hidden>${opts(CLA)}</select>
 <select id="wp" hidden></select>
 <div class="two"><label>Type<select id="sg"><option value="-1">Discount</option><option value="1">Premium</option></select></label><label>Percent (type)<input id="pc" inputmode="decimal" placeholder="0"></label>
 <label>₹ per US$<input id="fx" inputmode="decimal" placeholder="Today's rate"></label><label>Rap/ct override<input id="ov" inputmode="decimal" placeholder="Optional"></label></div>
@@ -92,7 +109,7 @@ function calc(){
  const per=rap*(1+ +$('sg').value*pct/100);if(!(per>=0)){$('rout').textContent='Check the percent.';return}
  const total=per*ct;
  $('rout').innerHTML=`<div><small>Rap/ct</small><b>${usd(rap)}</b></div><div><small>Price/ct</small><b>${usd(per)}</b></div><div><small>Total</small><b>${usd(total)}</b></div><div><small>INR</small><b>${fx?inr(total*fx):'Add rate'}</b></div>`;
- result=`${ct} ct ${$('sh').value=='R'?'Round':'Fancy'} ${$('co').value} ${$('cl').value} | Rap ${usd(rap)} ${+$('sg').value<0?'-':'+'}${pct}% | ${usd(per)}/ct | ${usd(total)}${fx?' | '+inr(total*fx):''}`;
+ result=`${ct} ct ${{R:'Round',P:'Fancy',C:'Parcel'}[$('sh').value]} ${$('co').value} ${$('cl').value} | Rap ${usd(rap)} ${+$('sg').value<0?'-':'+'}${pct}% | ${usd(per)}/ct | ${usd(total)}${fx?' | '+inr(total*fx):''}`;
  $('rsave').disabled=false}
 function draw(){const box=$('rlist');box.innerHTML='';
  saved.forEach((s,i)=>{const li=document.createElement('li'),t=document.createElement('span'),x=document.createElement('button');t.textContent=s;x.textContent='✕';
