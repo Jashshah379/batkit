@@ -29,7 +29,7 @@ $('rap').innerHTML=`<div id="rmain"><label>Carat<input id="ct" inputmode="decima
 <div class="two"><div class="full"><span class="step"><input id="pc" aria-label="Percent" inputmode="decimal" autocomplete="off"><button type="button" data-step="-0.5" aria-label="Less">−</button><button type="button" data-step="0.5" aria-label="More">+</button></span></div>
 <label class="full rate">₹ per US$<span class="step"><input id="fx" inputmode="decimal" placeholder="Today's rate" autocomplete="off"><button type="button" id="fxget" aria-label="Refresh rate">⟳</button></span></label></div>
 <p id="fxinfo" class="warn" role="status"></p>
-<div class="quote"><button type="button" id="qshare">↗ Share quote</button><label><input type="checkbox" id="qpct"> show %</label></div>
+<div class="quote"><button type="button" id="qshare" aria-label="Share quote" title="Share quote">↗</button><label><input type="checkbox" id="qpct"> show %</label></div>
 </div><div id="rside"><div id="rout"><p id="rnote" role="status"></p><div><small>List/ct</small><b id="rlist"></b></div>${[['tper','Price/ct'],['ttot','Total'],['tinr','INR']].map(([i,t])=>`<label>${t}<input id="${i}" inputmode="decimal" autocomplete="off"></label>`).join('')}</div></div>
 <div id="rgridbox"><h4 id="rgtitle"></h4><table id="rgrid"></table></div>`;
 
@@ -105,16 +105,20 @@ for(const id of ['sh','co','cl']){const w=$('w-'+id),sel=$(id);
  [...sel.options].forEach((o,i)=>{const d=btn(o.text,()=>{sel.selectedIndex=i;calc()});d.type='button';w.append(d)});
  chips[id]=()=>[...w.children].forEach((d,k)=>{d.classList.toggle('on',k==sel.selectedIndex);d.setAttribute('aria-pressed',k==sel.selectedIndex)})}
 for(const b of document.querySelectorAll('[data-step]'))b.onclick=e=>{e.preventDefault();pctShow(Math.max(-100,+(pctValue()+ +b.dataset.step).toFixed(2)));exact=null;calc()};
-// swipe across the percent box: right adds, left takes away, half a point every 12px. A tap still opens the keyboard
-{const el=$('pc');let from=null;
- el.addEventListener('pointerdown',e=>{from=e.pointerType!='mouse'&&document.activeElement!=el?{x:e.clientX,v:pctValue(),moved:false}:null});
+// swipe across a box: right adds, left takes away. A tap still opens the keyboard
+function swipe(el,every,read,move){let from=null,last;
+ el.addEventListener('pointerdown',e=>{from=e.pointerType!='mouse'&&document.activeElement!=el?{x:e.clientX,v:read(),moved:false}:null;last=0});
  el.addEventListener('pointermove',e=>{if(!from)return;const dx=e.clientX-from.x;
   if(!from.moved){if(Math.abs(dx)<8)return;from.moved=true;el.setPointerCapture(e.pointerId)}
-  const v=Math.max(-100,+(from.v+Math.trunc(dx/12)*.5).toFixed(2));if(v!=pctValue()){pctShow(v);exact=null;calc()}});
+  const n=Math.trunc(dx/every);if(n!=last){last=n;move(from.v,n);calc()}});
  el.addEventListener('pointercancel',()=>from=null);el.addEventListener('pointerup',()=>setTimeout(()=>from=null));
  // a swipe must not count as a tap
  el.addEventListener('touchend',e=>{if(from?.moved)e.preventDefault()});
  el.addEventListener('click',e=>{if(from?.moved){e.preventDefault();el.blur()}})}
+// percent and the three prices move half a point every 12px; carat moves 0.01 every 8px
+for(const id of ['pc',...TARGETS])swipe($(id),12,()=>exact?.key==stoneKey()?exact.pct:pctValue(),
+ (v,n)=>{pctShow(Math.max(-100,+(v+n*.5).toFixed(2)));exact=null});
+swipe($('ct'),8,()=>+$('ct').value||1,(v,n)=>{$('ct').value=Math.max(.01,v+n*.01).toFixed(2)});
 // every visit starts at -50.00; tapping the box selects it so typing replaces it
 pctShow(DEF);$('pc').onfocus=()=>setTimeout(()=>$('pc').select());$('pc').onchange=()=>{pctShow(pctValue());calc()};
 for(const id of TARGETS){const el=$(id);

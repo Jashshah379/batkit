@@ -138,7 +138,8 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
  #rmain>.two{gap:8px;margin-top:0}.step button,.quote button{min-height:46px}.quote{margin-top:0}
 }
 .quote input{border-radius:5px!important;accent-color:var(--a);flex:none}
-#pc{touch-action:pan-y;-webkit-user-select:none}#pc:focus{-webkit-user-select:text}
+#pc,#ct,#rout input{touch-action:pan-y;-webkit-user-select:none}#pc:focus,#ct:focus,#rout input:focus{-webkit-user-select:text}
+.quote{justify-content:flex-end}#rmain .quote button{flex:none;width:48px;min-height:40px;padding:0;margin:0;font-size:20px}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
