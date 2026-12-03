@@ -107,7 +107,7 @@ Object.entries(get('rapForm',{})).forEach(([k,v])=>{if(KEEP.includes(k))$(k).val
 if($('sh').selectedIndex<0)$('sh').value='R'; // an older visit may have saved a shape that no longer exists
 // the prices blink in when the stone changes
 const still=matchMedia('(prefers-reduced-motion:reduce)');
-function flash(){if(still.matches)return;for(const el of $('rout').querySelectorAll('b,input'))el.animate?.([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'})}
+function flash(){if(still.matches)return;for(const el of $('rout').querySelectorAll('b,input'))el.animate?.([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:100,easing:'ease-out'})}
 // phone: every choice is a button, in step with the hidden dropdowns used on a laptop
 const chips={};
 for(const id of ['sh','co','cl']){const w=$('w-'+id),sel=$(id);
