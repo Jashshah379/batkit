@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="color-scheme" content="light dark"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>try{const t=localStorage.theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="BatKit">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json"><title>BatKit</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f4f7;--card:#fff;--tx:#101828;--mu:#667085;--a:#0f766e;--soft:#0f766e18;--ln:#10182814}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--card:#16181d;--tx:#f2f4f7;--mu:#9aa4b2;--a:#14958a;--soft:#2dd4bf26;--ln:#ffffff1c;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#000;--card:#16181d;--tx:#f2f4f7;--mu:#9aa4b2;--a:#14958a;--soft:#2dd4bf26;--ln:#ffffff1c;color-scheme:dark}:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font:16px -apple-system,Inter,sans-serif;background:var(--bg);color:var(--tx);margin:0 auto;max-width:520px;padding:calc(18px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+h1{font-size:32px;margin:0;letter-spacing:-.5px}#off{color:var(--mu);font-size:13px;margin:4px 0 8px}
+h4{margin:22px 4px 10px;font-size:13px;color:var(--mu);text-transform:uppercase;letter-spacing:.6px}
+button,select,input{font:inherit;color:inherit;width:100%;min-height:50px;padding:12px 14px;margin:6px 0;border-radius:14px;border:1px solid var(--ln);background:var(--card)}
+button:active,.pick:active{transform:scale(.97)}button:disabled{opacity:.5}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{margin:0;text-align:left;min-height:116px;display:flex;flex-direction:column;gap:3px;border-radius:18px;box-shadow:0 1px 3px #0000000d}
+.wrap{position:relative}.wrap .card{width:100%;height:100%}.star{position:absolute;top:4px;right:4px;width:44px;min-height:44px;padding:0;margin:0;border:0;background:none;color:var(--a);font-size:22px}#hint{margin:10px 0;text-align:center}#home>.grid{margin-top:12px}
+.card i{font-style:normal;font-size:22px;width:42px;height:42px;border-radius:12px;background:var(--soft);display:grid;place-items:center;margin-bottom:6px}
+.card b{font-size:15px}.card small{color:var(--mu);font-size:12px}
+.wide{grid-column:1/-1;background:var(--a);color:#fff}.wide small{color:#ffffffcc}.wide i{background:#ffffff2b}
+#back{width:auto;border:0;background:none;color:var(--a);padding:0;font-weight:600}
+#title{font-size:24px;margin:6px 0 14px}
+label.pick{color:var(--tx);font-size:16px;display:block;text-align:center;padding:28px 12px;border:2px dashed var(--a);border-radius:18px;background:var(--soft);font-weight:600}
+.pick input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+label{display:block;margin-top:10px;color:var(--mu);font-size:14px}select{color:var(--tx)}p{color:var(--mu);font-size:13px}
+ul{padding:0;margin:10px 0}li{display:flex;gap:6px;align-items:center;background:var(--card);border-radius:14px;padding:4px 6px 4px 14px;margin:6px 0;word-break:break-all;font-size:14px}
+li span{flex:1}li button{width:42px;min-height:42px;padding:0;margin:0;border:0}
+.go{background:var(--a);color:#fff;border:0;font-weight:600;margin-top:14px}
+#msg{text-align:center;margin:12px 0;font-weight:500}#msg:empty{display:none}
+[hidden]{display:none!important}
+#pages{display:grid;grid-template-columns:1fr 1fr;gap:10px}.page{background:var(--card);border-radius:14px;padding:8px;text-align:center;font-size:12px}.page img{display:block;margin:0 auto 6px;width:100%;height:130px;object-fit:contain}.page div{display:flex;gap:4px;margin-top:4px}.page button{min-height:38px;padding:0;margin:0}
+#home .pick{margin-top:6px}
+body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;max-width:520px;margin:auto;padding:8px 16px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--ln)}
+#tabs button{margin:0}#tabs .on{background:var(--a);color:#fff}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.two input,.two select{color:var(--tx)}
+#rinfo{text-align:center;font-size:13px;color:var(--mu);margin:8px}
+#rout{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;text-align:center}#rout>div{background:var(--card);border-radius:14px;padding:10px}#rout small{display:block;color:var(--mu)}#rout b{font-size:20px}#rout:not(:has(div)){display:block}
+.wheels{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;text-align:center}.wheels small{color:var(--mu)}
+.wheel{height:120px;overflow-y:scroll;scroll-snap-type:y mandatory;background:var(--card);border-radius:14px;padding:40px 4px;scrollbar-width:none;overscroll-behavior:contain;position:relative}
+.wheel::-webkit-scrollbar{display:none}.wheel div{height:40px;line-height:40px;scroll-snap-align:center;color:var(--mu);border-radius:10px;font-size:15px}.wheel div.on{background:var(--soft);color:var(--tx);font-weight:700}
+html{background:var(--bg)}
+button,.pick{transition:transform .08s,background-color .15s;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+input:focus,select:focus{outline:2px solid var(--a);outline-offset:-1px}
+#tool:not([hidden]),#home,#rap:not([hidden]){animation:in .16s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#theme{position:absolute;right:16px;top:calc(20px + env(safe-area-inset-top));width:auto;min-height:40px;margin:0;padding:6px 12px;font-size:14px}
+body{position:relative}#tabs{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+</style></head><body>
+<h1>BatKit</h1><button id="theme"></button><div id="off">Preparing offline use…</div>
+<div id="files"><div id="home"></div>
+<div id="tool" hidden><button id="back">‹ All tools</button><h2 id="title"></h2>
+<label class="pick">＋ Choose files<input type="file" id="file"></label><ul id="list"></ul><div id="opts"></div>
+<button class="go" id="run">Start</button><div id="msg"></div><button class="go" id="save" hidden>Save / Share</button></div>
+</div><div id="rap" hidden></div>
+<nav id="tabs"><button data-tab="files" class="on">🗂️ Files</button><button data-tab="rap">💎 Rap</button></nav>
+<script src="app.js"></script><script src="rap.js"></script>
+</body></html>

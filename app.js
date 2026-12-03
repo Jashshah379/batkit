@@ -1,0 +1,191 @@
+const $=id=>document.getElementById(id);
+// heavy libraries load only when first needed, so the app opens quickly
+let libs;
+const need=()=>libs||(libs=Promise.all(['pdf-lib.min.js','pdf.min.js','jszip.min.js','qpdf.js'].map(src=>new Promise((ok,no)=>{
+ const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no(Error('Could not load the app files. Open once while online.'))};document.head.append(s)})))
+ .then(()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js'}).catch(e=>{libs=null;throw e}));
+setTimeout(()=>need().catch(()=>{}),300);
+const themes=['','dark','light'];
+function theme(t){if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;
+ $('theme').textContent={'':'◐ Auto',dark:'🌙 Dark',light:'☀️ Light'}[t];try{t?localStorage.theme=t:localStorage.removeItem('theme')}catch(e){}}
+theme(document.documentElement.dataset.theme||'');
+$('theme').onclick=()=>theme(themes[(themes.indexOf(document.documentElement.dataset.theme||'')+1)%3]);
+const fmt='<label>Format<select id="f"><option value="jpeg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option></select></label>';
+const q='<label>Quality<select id="q"><option value=".85">High</option><option value=".7" selected>Medium</option><option value=".5">Small file</option></select></label>';
+const size='<label>Longest side<select id="s"><option value="0">Keep original</option><option>2560</option><option>1600</option><option>1080</option></select></label>';
+const kb=n=>n>1048576?(n/1048576).toFixed(2)+' MB':Math.ceil(n/1024)+' KB';
+const base=f=>f.name.replace(/\.[^.]+$/,'');
+let files=[],out=[],cur;
+
+function load(file){return new Promise((ok,no)=>{const i=new Image,u=URL.createObjectURL(file);
+ i.onload=()=>{URL.revokeObjectURL(u);ok(i)};i.onerror=()=>no(Error('Cannot read '+file.name));i.src=u})}
+const blob=(c,type,qual)=>new Promise((ok,no)=>c.toBlob(b=>b&&b.type==type?ok(b):no(Error('This iPhone cannot save '+type.split('/')[1].toUpperCase()+'. Choose JPG or PNG.')),type,qual));
+async function image(file,type,qual,max){const i=await load(file);const k=max?Math.min(1,max/Math.max(i.width,i.height)):1;
+ const c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);
+ const x=c.getContext('2d');if(type=='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)}
+ x.drawImage(i,0,0,c.width,c.height);return {blob:await blob(c,type,qual),w:c.width,h:c.height}}
+const named=(b,n)=>new File([b],n,{type:b.type});
+const pdfFile=async(doc,n)=>named(new Blob([await doc.save()],{type:'application/pdf'}),n);
+const open=async f=>PDFLib.PDFDocument.load(await f.arrayBuffer());
+async function render(file,scale,type,qual,each){const d=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+ for(let n=1;n<=d.numPages;n++){$('msg').textContent=`Page ${n} of ${d.numPages}…`;
+  const p=await d.getPage(n),v=p.getViewport({scale}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+  await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+  await each(await blob(c,type,qual),n,p.getViewport({scale:1}));c.width=c.height=0}
+ await d.destroy()}
+// "1-3,5" -> [[0,1,2],[4]]
+function ranges(text,total){if(!text.trim())return [...Array(total).keys()].map(i=>[i]);
+ return text.split(',').map(part=>{const m=part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+  const a=m&&+m[1],b=m&&+(m[2]||m[1]);if(!m||a<1||b<a||b>total)throw Error(`Bad page range "${part}". This PDF has ${total} pages.`);
+  return Array.from({length:b-a+1},(_,i)=>a-1+i)})}
+
+const img='image/*',pdf='application/pdf';
+const tools={
+ 'Under 200 KB':{accept:img,run:()=>seq(f=>under(f,200*1024))},
+ 'KYC copy':{accept:pdf+',image/*',opts:'<p>Adds "For KYC use only" and today\'s date. Photos are also made smaller than 200 KB. PDFs are watermarked, not compressed.</p>',run:()=>seq(async f=>{
+   const text='For KYC use only '+today('/');
+   if(isPdf(f))return markPdf(f,text);
+   return under(await markImage(f,text),200*1024)})},
+ 'Unlock PDF':{accept:pdf,opts:'<input id="pw" type="password" placeholder="PDF password" autocomplete="off">',run:()=>seq(async f=>{
+   const m=await Module({locateFile:()=>'qpdf.wasm',noInitialRun:true,print:()=>{},printErr:()=>{}});
+   m.FS.writeFile('/in.pdf',new Uint8Array(await f.arrayBuffer()));
+   let code;try{code=m.callMain(['--password='+$('pw').value,'--decrypt','/in.pdf','/out.pdf'])}catch(e){code=e.status}
+   if(code!==0&&code!==3)throw Error('Could not unlock '+f.name+'. Check the password.');
+   return named(new Blob([m.FS.readFile('/out.pdf')],{type:pdf}),base(f)+'-unlocked.pdf')})},
+ 'Compress images':{accept:img,opts:q+size+'<label>Target size<select id="t"><option value="0">No target</option><option value="500">Under 500 KB</option><option value="200">Under 200 KB</option><option value="100">Under 100 KB</option></select></label>',run:()=>seq(async f=>{
+   const limit=+$('t').value*1024;
+   if(limit){if(f.size<=limit&&f.type=='image/jpeg'&&!+$('s').value)return f;
+    let max=+$('s').value;const first=await load(f);max=max||Math.max(first.width,first.height);
+    for(;max>=200;max=Math.round(max*.8))for(const qual of [.85,.7,.55,.4]){
+     const t=await image(f,'image/jpeg',qual,max);if(t.blob.size<=limit)return named(t.blob,base(f)+'-small.jpg')}
+    throw Error('Could not get '+f.name+' under the target.')}
+   const r=await image(f,'image/jpeg',+$('q').value,+$('s').value);
+   return r.blob.size<f.size?named(r.blob,base(f)+"-small.jpg"):f})},
+ 'Convert images':{accept:img,opts:fmt,run:()=>seq(async f=>{const t=$('f').value;
+   return named((await image(f,'image/'+t,.92,0)).blob,base(f)+'.'+(t=='jpeg'?'jpg':t))})},
+ 'Images to PDF':{accept:img,opts:q,run:async()=>{const d=await PDFLib.PDFDocument.create();
+   for(const f of files){const r=await image(f,'image/jpeg',+$('q').value,2560);
+    const j=await d.embedJpg(await r.blob.arrayBuffer());d.addPage([r.w,r.h]).drawImage(j,{x:0,y:0,width:r.w,height:r.h})}
+   return [await pdfFile(d,base(files[0])+'.pdf')]}},
+ 'Organise pages':{accept:pdf,one:true,opts:'<div id="pages"></div>',run:async()=>{
+   if(!pages.length)throw Error('No pages left to save.');
+   const s=await open(files[0]),d=await PDFLib.PDFDocument.create();
+   const copied=await d.copyPages(s,pages.map(p=>p.i));
+   copied.forEach((p,k)=>{p.setRotation(PDFLib.degrees((p.getRotation().angle+pages[k].turn)%360));d.addPage(p)});
+   return [await pdfFile(d,base(files[0])+'-edited.pdf')]}},
+ 'Watermark':{accept:pdf+',image/*',opts:'<input id="w" placeholder="Watermark text, e.g. For KYC use only">',run:()=>{
+   const text=$('w').value.trim();if(!text)throw Error('Type the watermark text.');
+   return seq(async f=>{
+    return isPdf(f)?markPdf(f,text):markImage(f,text)})}},
+ 'Merge PDFs':{accept:pdf,run:async()=>{const d=await PDFLib.PDFDocument.create();
+   for(const f of files){const s=await open(f);(await d.copyPages(s,s.getPageIndices())).forEach(p=>d.addPage(p))}
+   return [await pdfFile(d,base(files[0])+'-merged.pdf')]}},
+ 'Split PDF':{accept:pdf,one:true,opts:'<input id="r" placeholder="Pages e.g. 1-3,5 (blank = every page)">',run:async()=>{
+   const s=await open(files[0]),res=[];
+   for(const g of ranges($('r').value,s.getPageCount())){const d=await PDFLib.PDFDocument.create();
+    (await d.copyPages(s,g)).forEach(p=>d.addPage(p));
+    res.push(await pdfFile(d,`${base(files[0])}-p${g[0]+1}${g.length>1?'-'+(g.at(-1)+1):''}.pdf`))}
+   return res}},
+ 'PDF to images':{accept:pdf,one:true,run:async()=>{const res=[];
+   await render(files[0],2,'image/jpeg',.9,(b,n)=>res.push(named(b,`${base(files[0])}-${n}.jpg`)));return res}},
+ 'Compress PDF':{accept:pdf,one:true,opts:q+'<p>For scans. Pages become pictures, so text can no longer be selected.</p>',run:async()=>{
+   const d=await PDFLib.PDFDocument.create();
+   await render(files[0],1.5,'image/jpeg',+$('q').value,async(b,n,v)=>{const j=await d.embedJpg(await b.arrayBuffer());
+    d.addPage([v.width,v.height]).drawImage(j,{x:0,y:0,width:v.width,height:v.height})});
+   const r=await pdfFile(d,base(files[0])+'-small.pdf');
+   if(r.size>=files[0].size)throw Error('Already well compressed; keep your original.');return [r]}}
+};
+async function seq(fn){const r=[];for(const [i,f] of files.entries()){$('msg').textContent=`File ${i+1} of ${files.length}…`;r.push(await fn(f))}return r}
+
+let pages=[],job=0;
+const isPdf=f=>f.type=='application/pdf'||/\.pdf$/i.test(f.name);
+const today=sep=>{const d=new Date,p=n=>String(n).padStart(2,'0');return [p(d.getDate()),p(d.getMonth()+1),d.getFullYear()].join(sep)};
+async function under(f,limit){if(f.size<=limit&&f.type=='image/jpeg')return f;const i=await load(f);
+ for(let max=Math.max(i.width,i.height);max>=200;max=Math.round(max*.8))for(const qual of [.85,.7,.55,.4]){
+  const t=await image(f,'image/jpeg',qual,max);if(t.blob.size<=limit)return named(t.blob,base(f)+'-small.jpg')}
+ throw Error('Could not get '+f.name+' under the target.')}
+async function markImage(f,text){const i=await load(f),c=document.createElement('canvas');c.width=i.width;c.height=i.height;
+ const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0);x.drawImage(stamp(text,c.width,c.height),0,0);
+ return named(await blob(c,'image/jpeg',.92),base(f)+'-marked.jpg')}
+async function markPdf(f,text){const d=await open(f);
+ for(const p of d.getPages()){const box=p.getCropBox(),{width,height}=box,turn=((p.getRotation().angle%360)+360)%360,side=turn%180?[height,width]:[width,height];
+  const png=await d.embedPng(await (await blob(stamp(text,side[0]*2,side[1]*2),'image/png')).arrayBuffer());
+  const at={0:[0,0],90:[width,0],180:[width,height],270:[0,height]}[turn];
+  p.drawImage(png,{x:box.x+at[0],y:box.y+at[1],width:side[0],height:side[1],rotate:PDFLib.degrees(turn)})}
+ return pdfFile(d,base(f)+'-marked.pdf')}
+// name_DD-MM-YYYY.ext, numbered if two would clash
+function autoName(res){const seen={};return res.map(f=>{const ext=f.name.match(/\.[^.]+$/)?.[0]||'';let n=base(f).replace(/_\d\d-\d\d-\d{4}/,'')+'_'+today('-');
+ seen[n+ext]=(seen[n+ext]||0)+1;if(seen[n+ext]>1)n+='-'+seen[n+ext];return named(f,n+ext)})}
+function stamp(text,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
+ x.translate(w/2,h/2);x.rotate(-Math.atan2(h,w));x.font='bold 100px sans-serif';
+ const px=100*Math.hypot(w,h)*.7/x.measureText(text).width;x.font=`bold ${Math.min(px,Math.min(w,h)/6)}px sans-serif`;
+ x.textAlign='center';x.textBaseline='middle';x.fillStyle='rgba(120,120,120,.4)';x.fillText(text,0,0);return c}
+function drawPages(){const box=$('pages');if(!box)return;box.innerHTML='';
+ pages.forEach((p,k)=>{const card=document.createElement('div');card.className='page';
+  const im=new Image;im.src=p.src;im.style.transform=`rotate(${p.turn}deg)`;card.append(im,`Page ${p.i+1}`);
+  const row=document.createElement('div');
+  for(const [t,fn] of [['←',()=>{if(k)[pages[k-1],pages[k]]=[pages[k],pages[k-1]]}],['→',()=>{if(k<pages.length-1)[pages[k+1],pages[k]]=[pages[k],pages[k+1]]}],['⟳',()=>p.turn=(p.turn+90)%360],['✕',()=>pages.splice(k,1)]]){
+   const b=document.createElement('button');b.textContent=t;b.onclick=()=>{fn();reset();drawPages()};row.append(b)}
+  card.append(row);box.append(card)})}
+async function thumbs(){const mine=++job;pages=[];drawPages();if(!$('pages')||!files[0])return;
+ $('run').disabled=true;$('msg').textContent='Loading pages…';
+ try{await need();const d=await pdfjsLib.getDocument({data:await files[0].arrayBuffer()}).promise,res=[];
+  for(let n=1;n<=d.numPages&&mine==job;n++){const p=await d.getPage(n),v=p.getViewport({scale:160/p.getViewport({scale:1}).width}),c=document.createElement('canvas');
+   c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;res.push({i:n-1,turn:0,src:c.toDataURL('image/jpeg',.7)})}
+  if(mine==job){pages=res;drawPages();$('msg').textContent=''}await d.destroy()}
+ catch(e){if(mine==job)$('msg').textContent='Cannot open this PDF. If it is locked, unlock it first.'}
+ if(mine==job)$('run').disabled=false}
+function reset(){out=[];$('save').hidden=true;$('msg').textContent=''}
+function list(){$('list').innerHTML='';files.forEach((f,i)=>{const li=document.createElement('li'),s=document.createElement('span');
+ s.textContent=`${f.name} (${kb(f.size)})`;li.append(s);
+ for(const [t,fn] of [['↑',()=>{if(i)[files[i-1],files[i]]=[files[i],files[i-1]]}],['✕',()=>files.splice(i,1)]]){
+  const b=document.createElement('button');b.textContent=t;b.onclick=()=>{fn();reset();list();thumbs()};li.append(b)}
+ $('list').append(li)})}
+const info={'Under 200 KB':['⚡','Preset for portals'],'KYC copy':['🪪','Preset: watermark'],'Compress images':['📉','Smaller photos'],'Convert images':['🔄','JPG, PNG, WebP'],'Merge PDFs':['📚','Join into one file'],'Unlock PDF':['🔓','Remove a password you know'],'Images to PDF':['📄','Photos into a PDF'],'Split PDF':['✂️','Pull out pages'],'Organise pages':['🗂️','Reorder, rotate, delete'],'Compress PDF':['🗜️','Shrink scans'],'Watermark':['💧','On PDFs and photos'],'PDF to images':['🖼️','Save pages as JPG']};
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return {}}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let curName;
+function openTool(name){cur=tools[name];curName=name;files=[];pages=[];job++;$('run').disabled=false;reset();list();$('title').textContent=name;$('file').value='';$('file').accept=cur.accept;$('file').multiple=!cur.one;
+ $('opts').innerHTML=cur.opts||'';const saved=store.get('opts')[name]||{};
+ for(const el of $('opts').querySelectorAll('select'))if(saved[el.id]!==undefined)el.value=saved[el.id];
+ $('home').hidden=true;$('tool').hidden=false;scrollTo(0,0)}
+function used(){const u=store.get('uses'),o=store.get('opts');u[curName]=(u[curName]||0)+1;store.set('uses',u);
+ o[curName]={};for(const el of $('opts').querySelectorAll('select'))o[curName][el.id]=el.value;store.set('opts',o)}
+// favourites first, then most used; ties keep the default order above
+function renderHome(){const u=store.get('uses'),fav=store.get('fav'),names=Object.keys(info).sort((a,b)=>(!!fav[b]-!!fav[a])||(u[b]||0)-(u[a]||0));
+ $('home').innerHTML='<label class="pick">✨ Pick any file<input type="file" id="any" multiple accept="application/pdf,image/*"></label><div id="hint"></div>';
+ const grid=document.createElement('div');grid.className='grid';$('home').append(grid);
+ for(const name of names){const wrap=document.createElement('div'),b=document.createElement('button'),star=document.createElement('button');wrap.className='wrap';b.className='card';
+  b.innerHTML=`<i>${info[name][0]}</i><b>${name}</b><small>${info[name][1]}</small>`;b.onclick=()=>openTool(name);
+  star.className='star';star.textContent=fav[name]?'★':'☆';star.setAttribute('aria-label','Pin '+name);
+  star.onclick=()=>{fav[name]=!fav[name];store.set('fav',fav);renderHome()};wrap.append(b,star);grid.append(wrap)}
+ $('any').onchange=e=>suggest([...e.target.files])}
+async function locked(f){try{const d=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;await d.destroy();return false}
+ catch(e){if(e.name=='PasswordException')return true;throw e}}
+async function suggest(picked){const hint=$('hint');if(!picked.length)return;hint.textContent='Checking…';
+ let names=[],note='';
+ try{await need();const pdfs=picked.filter(isPdf);
+  if(pdfs.length&&pdfs.length<picked.length)note='Pick only PDFs or only images.';
+  else if(pdfs.length){let n=0;for(const f of pdfs)if(await locked(f))n++;
+   if(n){names=['Unlock PDF'];note=n+' locked PDF(s). Unlock first.'}
+   else names=pdfs.length>1?['Merge PDFs','Watermark','KYC copy']:['Organise pages','Split PDF','Compress PDF','Watermark','KYC copy','PDF to images']}
+  else names=['Under 200 KB','Compress images','Convert images','Images to PDF','Watermark','KYC copy']}
+ catch(e){note='Could not read that file.'}
+ hint.textContent=note||`${picked.length} file(s). What next?`;
+ for(const name of names){const b=document.createElement('button');b.textContent=info[name][0]+' '+name;
+  b.onclick=()=>{openTool(name);files=cur.one?picked.slice(0,1):picked;list();thumbs()};hint.append(b)}}
+renderHome();
+$('back').onclick=()=>{renderHome();$('tool').hidden=true;$('home').hidden=false};
+$('file').onchange=e=>{files=cur.one?[...e.target.files]:files.concat([...e.target.files]);e.target.value='';reset();list();thumbs()};
+$('opts').onchange=reset;
+$('run').onclick=async()=>{reset();if(!files.length)return $('msg').textContent='Choose a file first.';
+ $('run').disabled=$('back').disabled=true;$('msg').textContent='Working…';
+ try{await need();let res=autoName(await cur.run());const total=a=>a.reduce((n,f)=>n+f.size,0);
+  $('msg').textContent=`Done: ${res.length} file(s), ${kb(total(files))} → ${kb(total(res))}`;
+  if(res.length>10){const z=new JSZip;res.forEach((f,i)=>z.file(z.files[f.name]?i+'-'+f.name:f.name,f));
+   res=[named(await z.generateAsync({type:'blob',mimeType:'application/zip'}),'files_'+today('-')+'.zip')]}
+  out=res;$('save').hidden=false;used()}catch(e){$('msg').textContent=e.message||'Failed'}
+ $('run').disabled=$('back').disabled=false};
+$('save').onclick=async()=>{if(navigator.canShare?.({files:out})){try{await navigator.share({files:out});return}catch(e){if(e.name=='AbortError')return}}
+ for(const f of out){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}};
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>$('off').textContent='Offline setup failed');
+ navigator.serviceWorker.ready.then(()=>$('off').textContent='✓ Ready to use offline')}
