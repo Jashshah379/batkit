@@ -1,82 +1,10 @@
-// Price calculator. Round and Fancy prices ship in prices.json; other lists can be imported and stay on this device.
+// Price calculator. Round and Fancy prices ship in prices.json.
 (()=>{
 const $=id=>document.getElementById(id);
 const COL=['D','E','F','G','H','I','J','K','L','M'],CLA=['IF','VVS1','VVS2','VS1','VS2','SI1','SI2','SI3','I1','I2','I3'];
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
 let list=get('rap',null);
-
-// Excel list: read from its "Lookup Data" sheet (Shape, From ct, To ct, Color, Clarity, List in hundreds)
-async function parseXlsx(file){
- const bad=()=>Error('Could not read this Excel price list, so nothing was changed.');
- const zip=await JSZip.loadAsync(await file.arrayBuffer());
- const xml=async p=>zip.file(p)?new DOMParser().parseFromString(await zip.file(p).async('string'),'application/xml'):null;
- const all=(n,t)=>[...n.getElementsByTagNameNS('*',t)];
- const wb=await xml('xl/workbook.xml'),rels=await xml('xl/_rels/workbook.xml.rels'),ss=await xml('xl/sharedStrings.xml');
- const shared=ss?all(ss,'si').map(s=>all(s,'t').map(t=>t.textContent).join('')):[];
- const sheet=async name=>{const s=wb&&all(wb,'sheet').find(s=>s.getAttribute('name')==name);if(!s)return null;
-  const id=s.getAttribute('r:id'),to=all(rels,'Relationship').find(r=>r.getAttribute('Id')==id).getAttribute('Target');
-  const doc=await xml(to.startsWith('/')?to.slice(1):'xl/'+to);
-  return all(doc,'row').map(r=>{const o={};for(const c of all(r,'c')){const type=c.getAttribute('t'),v=all(c,type=='inlineStr'?'t':'v')[0]?.textContent;
-    o[c.getAttribute('r').replace(/\d+/,'')]=type=='s'?shared[+v]:v}return o})};
- const data=await sheet('Lookup Data');if(!data)throw bad();
- const head=data[0]||{};if(head.B!='Shape'||head.D!='From ct'||head.E!='To ct'||head.F!='Color'||head.G!='Clarity'||!/hundreds/.test(head.H))throw bad();
- const blocks={};
- for(const r of data.slice(1)){
-  const shape={Round:'R',Pear:'P'}[r.B],k=CLA.indexOf(r.G),v=+r.H;
-  if(!shape||k<0||!COL.includes(r.F)||!(v>0))continue;
-  const b=blocks[shape+r.D]||(blocks[shape+r.D]={shape,lo:+r.D,hi:+r.E,rows:{}});
-  (b.rows[r.F]||(b.rows[r.F]=Array(11).fill(null)))[k]=v}
- const good=Object.values(blocks);
- if(good.length<20||good.some(b=>Object.keys(b.rows).length!=10||Object.values(b.rows).some(row=>row.includes(null))))throw bad();
- // optional Parcel sheet: US$ per carat (not hundreds), two size tables side by side
- const parcel=await sheet('Parcel');
- if(parcel){const found=parcelBlocks(parcel);if(!found)throw bad();good.push(...found)}
- const title=(await sheet('Rounds'))?.[0]?.A||'';
- return {date:(title.match(/\d\d\/\d\d\/\d{4}/)||[''])[0],blocks:good}}
-
-function parcelBlocks(rows){
- const letters=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'],blocks=[];let open=[];
- const heads=['VVS','VS','SI1','SI2','SI3','I1','I2','I3'];
- for(const r of rows){
-  for(let i=0;i<letters.length;i++){const m=String(r[letters[i]]??'').match(/^Parcel\s+(\d*\.?\d*)\s*-\s*(\d*\.\d+)\s*ct/);if(!m)continue;
-   // "-0.01" means below 0.01 ct
-   const b={shape:'C',lo:m[1]?+m[1]:0,hi:m[1]?+m[2]:+m[2]-.001,rows:{},at:i};open=open.filter(o=>o.at!=i).concat(b);blocks.push(b)}
-  for(const b of open){const label=r[letters[b.at]],v=heads.map((h,k)=>r[letters[b.at+1+k]]);
-   if(label=='Color'){if(v.join()!=heads.join())return null}
-   else if(/^(D-F|G-H|I-J|K-L|M-N)$/.test(label)){if(!v.every(x=>+x>0))return null;b.rows[label]=v.map(Number)}}}
- if(!blocks.length||blocks.some(b=>Object.keys(b.rows).length!=5))return null;
- return blocks.map(({at,...b})=>b)}
-
-async function parse(file){
- await need();
- if(/\.xlsx$/i.test(file.name))return parseXlsx(file);
- const doc=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise,blocks=[];let date='';
- for(let n=1;n<=doc.numPages;n++){
-  const items=(await (await doc.getPage(n)).getTextContent()).items.filter(i=>i.str.trim());
-  const all=items.map(i=>i.str).join(' ');
-  date=date||(all.match(/(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s*\d{4}/)||[''])[0];
-  const tight=all.replace(/\s/g,'');if(/PARCELPRICE/.test(tight))continue;
-  const shape=/ROUNDS/.test(tight)?'R':/PEARS/.test(tight)?'P':null;if(!shape)continue;
-  const rows=[];
-  for(const i of items.sort((a,b)=>b.transform[5]-a.transform[5])){const y=i.transform[5];let r=rows.at(-1);
-   if(!r||r.y-y>4)rows.push(r={y,items:[]});r.items.push(i)}
-  let current=[];
-  for(const r of rows){
-   const text=r.items.sort((a,b)=>a.transform[4]-b.transform[4]).map(i=>i.str).join(' ');
-   const titles=[...text.matchAll(/\(\s*(\d*\.\d+)\s*-\s*(\d*\.\d+)\s*CT/g)];
-   if(titles.length==2){current=titles.map(m=>({shape,lo:+m[1],hi:+m[2],rows:{}}));blocks.push(...current);continue}
-   if(!current.length)continue;
-   const groups=[];let g=null;
-   for(const t of text.split(/\s+/)){
-    if(/^([D-M]|D-F|G-H|I-J|K-L|M-N)$/.test(t))groups.push(g={label:t,v:[]});
-    else if(g&&/^\d+(\.\d+)?$/.test(t))g.v.push(+t);else g=null}
-   groups.filter(g=>g.v.length==8||g.v.length==11).slice(0,2).forEach((g,k)=>current[k].rows[g.label]=g.v)}
- }
- await doc.destroy();
- const good=blocks.filter(b=>{const n=Object.keys(b.rows).length;return n==5||n==10});
- if(good.length<20||good.length!=blocks.length)throw Error('Could not read every table in this PDF, so nothing was changed.');
- return {date,blocks:good}}
 
 function price(shape,ct,colour,clarity){
  const c=Math.floor(ct*100+1e-6)/100,b=list?.blocks.find(b=>b.shape==shape&&c>=b.lo&&c<=b.hi);if(!b)return null;
@@ -91,20 +19,18 @@ const usd=n=>'$'+n.toLocaleString('en-US',two);
 const inr=n=>'₹'+n.toLocaleString('en-IN',two);
 // percent is signed. The iPhone number pad has no minus key, so a number typed without + is a discount
 const DEF=-50,pctValue=()=>{const t=$('pc').value.trim(),n=Math.abs(parseFloat(t.replace(/^[+\-−]/,'')));return t===''||isNaN(n)?DEF:t[0]=='+'?n:-n};
-const pctShow=v=>{$('pc').value=(v>0?'+':'')+(+(v||0).toFixed(2))};
+const pctShow=v=>{$('pc').value=(v>0?'+':'')+(v||0).toFixed(2)};
 // show two decimals without ever rounding away something that was typed
 const pad=id=>{const v=$(id).value.trim();if(/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(v))$(id).value=(+v).toFixed(2)};
 const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
 const field=(id,label,ph,mode='decimal')=>`<label>${label}<input id="${id}" inputmode="${mode}" placeholder="${ph}" autocomplete="off"></label>`;
-$('rap').innerHTML=`<div id="rmain"><div class="rbar"><div id="rinfo"></div><button id="rmenu" aria-label="Import or export price list">⇅</button></div><div id="ractions" hidden><label class="pick">Import PDF / Excel<input type="file" id="rf" accept="application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><button id="rexport">Export list</button></div>
-<label>Carat<input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"></label>
+$('rap').innerHTML=`<div id="rmain"><label>Carat<input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"></label>
 <div class="picks">${[['sh','Shape'],['co','Colour'],['cl','Clarity']].map(([i,t])=>`<small>${t}</small><div class="chips" id="w-${i}"></div>`).join('')}</div>
-<div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option><option value="C">Parcel</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
-<div class="two"><label class="full">Percent (− discount, + premium)<span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="pc" inputmode="decimal" autocomplete="off"><button type="button" data-step="0.5" aria-label="More">+</button><button type="button" id="flip" aria-label="Switch between discount and premium">±</button></span></label>
+<div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
+<div class="two"><label class="full">Percent (− discount, + premium)<span class="step"><input id="pc" inputmode="decimal" autocomplete="off"><button type="button" data-step="-0.5" aria-label="Less">−</button><button type="button" data-step="0.5" aria-label="More">+</button></span></label>
 <label>₹ per US$<span class="step"><input id="fx" inputmode="decimal" placeholder="Today's rate" autocomplete="off"><button type="button" id="fxget" aria-label="Refresh rate">⟳</button></span></label>${field('ov','Own list price/ct','Optional')}</div>
 <p id="fxinfo" class="warn" role="status"></p>
-<details><summary>Work back from a target price</summary><div class="two"><label>Target is<select id="rv"><option value="ct">US$ per ct</option><option value="usd">Total US$</option><option value="inr">Total ₹</option></select></label>${field('rt','Target amount','')}</div><button id="rsolve">Set the percent</button><p id="rvmsg"></p></details>
-</div><div id="rside"><div id="rout"></div></div>
+</div><div id="rside"><div id="rout"><p id="rnote" role="status"></p><div><small>List/ct</small><b id="rlist"></b></div>${[['tper','Price/ct'],['ttot','Total'],['tinr','INR']].map(([i,t])=>`<label>${t} ✎<input id="${i}" inputmode="decimal" autocomplete="off"></label>`).join('')}</div></div>
 <div id="rgridbox"><h4 id="rgtitle"></h4><table id="rgrid"></table></div>`;
 
 function listDate(text){if(!text)return null;const m=text.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);
@@ -114,9 +40,6 @@ function listDate(text){if(!text)return null;const m=text.match(/^(\d\d)\/(\d\d)
  const c=[[+a,+b],[+b,+a]].filter(([d,mo])=>mo<=12&&d<=31).map(([d,mo])=>new Date(+y,mo-1,d));
  return c.find(d=>d<=now&&d.getDay()==5)||c.find(d=>d<=now)||c[0]||null}
 function age(d){const a=new Date(d),b=new Date;a.setHours(0,0,0,0);b.setHours(0,0,0,0);return Math.round((b-a)/864e5)}
-const dmy=d=>new Date(d).toLocaleDateString('en-GB');
-// only messages about importing or exporting are written out
-function info(msg){$('rinfo').textContent=msg||''}
 
 // exchange rate: daily mid-market rate; a rate you type yourself is never overwritten automatically
 let fxMeta=get('rapFx',{});
@@ -137,19 +60,28 @@ async function fxFetch(force){
  finally{$('fxget').disabled=false}}
 
 const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','fx','ct','ov'];
-const pctText=p=>`${p<0?'-':'+'}${Math.abs(p).toFixed(2)}%`;
+// a typed price is kept exactly; the percent box shows it rounded to two decimals
+const TARGETS=['tper','ttot','tinr'];let exact=null;
+const stoneKey=()=>['sh','co','cl','ct','ov','pc'].map(i=>$(i).value).join('|');
+const listPrice=()=>{const ct=+$('ct').value,ov=+$('ov').value;return ov>0?ov:ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null};
 function calc(){
  set('rapForm',Object.fromEntries(KEEP.map(i=>[i,$(i).value])));
- const ct=+$('ct').value,pct=pctValue(),fx=+$('fx').value||0,ov=+$('ov').value;
- grid();
+ const ct=+$('ct').value,fx=+$('fx').value||0,pct=exact?.key==stoneKey()?exact.pct:pctValue();
  for(const k in chips)chips[k]();
- const rap=ov>0?ov:ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null;
- if(!(ct>0)){$('rout').textContent='Enter the carat.';return}
- if(!rap){$('rout').textContent=list?'No list price for this stone. Use the override.':'Tap ⇅ to import the price list, or type an override.';return}
- const per=rap*(1+pct/100);if(!(per>=0)){$('rout').textContent='Check the percent.';return}
- const total=per*ct;
- $('rout').innerHTML=`<div><small>List/ct</small><b>${usd(rap)}</b></div><div><small>Price/ct</small><b>${usd(per)}</b></div><div><small>Total</small><b>${usd(total)}</b></div><div><small>INR</small><b>${fx?inr(total*fx):'Add rate'}</b></div>`;
+ const rap=listPrice(),ok=ct>0&&rap>0&&pct>=-100;
+ $('rnote').textContent=!(ct>0)?'Enter the carat.':!rap?'No list price for this stone. Type your own list price/ct.':ok?'':'Check the percent.';
+ $('rlist').textContent=rap?usd(rap):'—';
+ const per=ok?rap*(1+pct/100):0;
+ for(const [id,v,show] of [['tper',per,usd],['ttot',per*ct,usd],['tinr',per*ct*fx,inr]]){
+  const el=$(id),off=!ok||id=='tinr'&&!fx;el.disabled=off;
+  if(off){el.value='';el.placeholder=ok?'Add rate':'—'}else if(el!=document.activeElement)el.value=show(v)}
 }
+
+// typing a price per ct, total or rupee amount at the top works out the percent
+function fromTarget(id){const t=+$(id).value.replace(/[^\d.]/g,''),ct=+$('ct').value,fx=+$('fx').value,rap=listPrice();
+ if(!(t>0)||!(ct>0)||!rap)return;
+ const per=id=='tper'?t:id=='ttot'?t/ct:t/fx/ct,pct=(per/rap-1)*100;
+ pctShow(+pct.toFixed(2));exact={key:stoneKey(),pct};calc()}
 
 // desktop price table for the current size; click a cell to pick colour and clarity
 function grid(){const ct=+$('ct').value,sh=$('sh').value,table=$('rgrid');table.innerHTML='';
@@ -162,50 +94,32 @@ function grid(){const ct=+$('ct').value,sh=$('sh').value,table=$('rgrid');table.
    if(c==$('co').value&&k==$('cl').value)td.className='on';
    td.onclick=()=>{$('co').value=c;$('cl').value=k;calc()}}}}
 
-function solve(){const ct=+$('ct').value,ov=+$('ov').value,fx=+$('fx').value,t=+$('rt').value,mode=$('rv').value,say=m=>$('rvmsg').textContent=m;
- const rap=ov>0?ov:ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null;
- if(!rap)return say('Enter a stone with a list price first.');
- if(!(t>0))return say('Type the target amount.');
- if(mode=='inr'&&!(fx>0))return say('Add the ₹ rate first.');
- const per=mode=='ct'?t:mode=='usd'?t/ct:t/fx/ct,p=(per/rap-1)*100;
- pctShow(+p.toFixed(2));calc();say(`${pctText(p)} to list`)}
-
 const btn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn(b);return b};
 Object.entries(get('rapForm',{})).forEach(([k,v])=>{if(KEEP.includes(k))$(k).value=v});
+if($('sh').selectedIndex<0)$('sh').value='R'; // an older visit may have saved a shape that no longer exists
 // phone: every choice is a button, in step with the hidden dropdowns used on a laptop
 const chips={};
 for(const id of ['sh','co','cl']){const w=$('w-'+id),sel=$(id);
  [...sel.options].forEach((o,i)=>{const d=btn(o.text,()=>{sel.selectedIndex=i;calc()});d.type='button';w.append(d)});
  chips[id]=()=>[...w.children].forEach((d,k)=>{d.classList.toggle('on',k==sel.selectedIndex);d.setAttribute('aria-pressed',k==sel.selectedIndex)})}
-for(const b of document.querySelectorAll('[data-step]'))b.onclick=e=>{e.preventDefault();pctShow(Math.max(-100,+(pctValue()+ +b.dataset.step).toFixed(2)));calc()};
-$('flip').onclick=e=>{e.preventDefault();pctShow(-pctValue());calc()};
+for(const b of document.querySelectorAll('[data-step]'))b.onclick=e=>{e.preventDefault();pctShow(Math.max(-100,+(pctValue()+ +b.dataset.step).toFixed(2)));exact=null;calc()};
 // every visit starts at -50.00; tapping the box selects it so typing replaces it
 pctShow(DEF);$('pc').onfocus=()=>setTimeout(()=>$('pc').select());$('pc').onchange=()=>{pctShow(pctValue());calc()};
-for(const id of ['ct','fx','ov','rt'])$(id).addEventListener('change',()=>pad(id));
+for(const id of TARGETS){const el=$(id);
+ // the box empties on tap so the new price replaces the old one, which stays visible in grey
+ el.onfocus=()=>{el.placeholder=el.value;el.value=''};
+ el.oninput=()=>fromTarget(id);el.onblur=()=>calc()}
+for(const id of ['ct','fx','ov'])$(id).addEventListener('change',()=>pad(id));
 ['ct','fx','ov'].forEach(pad);void 0;
-$('rap').addEventListener('input',e=>{if(['rf','rv','rt'].includes(e.target.id))return;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
-$('fxget').onclick=e=>{e.preventDefault();fxFetch(true)};$('rsolve').onclick=solve;
-$('rf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;info('Reading…');
- try{const next=await parse(f);list=next;const ok=set('rap',next);await keep(f);info(ok?'':'Loaded, but this device could not store it.');$('ractions').hidden=true;calc()}
- catch(err){info(err.name=='PasswordException'?'This PDF is locked. Unlock it first.':err.message)}};
-// the imported PDF is kept only on this device, so it can be exported again
-async function keep(f){try{const c=await caches.open('batkit-private');await c.put('my-rap.pdf',/* key kept for older imports */new Response(f,{headers:{'x-name':encodeURIComponent(f.name),'x-type':f.type}}))}catch(e){}}
-let mine=null;
-async function loadMine(){try{const r=await (await caches.open('batkit-private')).match('my-rap.pdf');
- if(r)mine=new File([await r.blob()],decodeURIComponent(r.headers.get('x-name')||'rap.pdf'),{type:r.headers.get('x-type')||'application/pdf'})}catch(e){}}
-$('rmenu').onclick=async()=>{$('ractions').hidden=!$('ractions').hidden;await loadMine()};
-$('rexport').onclick=async()=>{if(!mine)await loadMine();if(!mine)return info('Import the list once more to enable export.');
- if(navigator.maxTouchPoints>1&&navigator.canShare?.({files:[mine]})){try{await navigator.share({files:[mine]})}catch(e){}return}
- const a=document.createElement('a');a.href=URL.createObjectURL(mine);a.download=mine.name;a.click()};
-info();calc();fxInfo();
-// prices shipped with the site replace older tables of the same shape once; other tables on this device are kept
-(async()=>{try{const p=await (await fetch('prices.json')).json();if(!p.blocks?.length||get('rapBuiltin','')==p.date+'/'+p.blocks.length)return;
- const old=list&&listDate(list.date);
- if(!old||old<=listDate(p.date)){list={date:p.date,blocks:p.blocks.concat((list?.blocks||[]).filter(b=>!p.blocks.some(n=>n.shape==b.shape)))};if(!set('rap',list))return;info();calc()}
- set('rapBuiltin',p.date+'/'+p.blocks.length)}catch(e){}})();
+$('rap').addEventListener('input',e=>{if(TARGETS.includes(e.target.id))return;if(e.target.id=='pc')exact=null;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
+$('fxget').onclick=e=>{e.preventDefault();fxFetch(true)};
+calc();fxInfo();
+// the prices shipped with the site always win; older tables of other shapes already on this device are kept
+(async()=>{try{const p=await (await fetch('prices.json')).json();if(!p.blocks?.length)return;
+ list={date:p.date,blocks:p.blocks.concat((list?.blocks||[]).filter(b=>!p.blocks.some(n=>n.shape==b.shape)))};set('rap',list);calc()}catch(e){}})();
 window.rapPrice=price;
 
 for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{const rap=b.dataset.tab=='rap';
- $('rap').hidden=!rap;$('files').hidden=rap;for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);set('tab',b.dataset.tab);if(rap){calc();info();fxInfo();fxFetch()}};
+ $('rap').hidden=!rap;$('files').hidden=rap;for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);set('tab',b.dataset.tab);if(rap){calc();fxInfo();fxFetch()}};
 if(get('tab')=='rap')document.querySelector('#tabs [data-tab=rap]').click();
 })();

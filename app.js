@@ -196,7 +196,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
  const ok=got.filter(fits);if(ok.length){files=cur.one?ok.slice(0,1):files.concat(ok);reset();list();thumbs()}
  if(ok.length<got.length)$('msg').textContent='Some files are the wrong type for this tool.'});
 // self-update: look for a new version on open, on return to the app and hourly; reload only when nothing would be lost
-const VERSION='v28';
+const VERSION='v32';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
@@ -205,8 +205,8 @@ if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;
  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
   const check=()=>{applyUpdate();if(navigator.onLine)reg.update().catch(()=>{})};check();setInterval(check,36e5);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});addEventListener('online',check)
- }).catch(()=>$('off').textContent='Offline setup failed');
- navigator.serviceWorker.ready.then(()=>$('off').textContent='✓ Ready to use offline · '+VERSION)}
+ }).catch(()=>{})}
+$('hard').textContent='⟳ '+VERSION;
 $('update').onclick=()=>location.reload();
 
 // hard refresh: download every app file again, skipping all caches. Saved signature, price list and settings stay.
@@ -217,5 +217,4 @@ $('hard').onclick=async()=>{const b=$('hard'),fail=()=>{b.disabled=false;b.textC
    .map(async u=>{const r=await fetch(u,{cache:'reload'});if(!r.ok)throw 0;await r.arrayBuffer()}));
   if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.unregister()}
   if(self.caches)for(const n of await caches.keys())if(/^(batkit|filekit)-v\d+$/.test(n))await caches.delete(n);
-  try{localStorage.removeItem('rapBuiltin')}catch(e){}
   location.reload()}catch(e){fail()}};
