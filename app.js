@@ -22,8 +22,15 @@ async function image(file,type,qual,max){const i=await load(file);const k=max?Ma
  x.drawImage(i,0,0,c.width,c.height);return {blob:await blob(c,type,qual),w:c.width,h:c.height}}
 const named=(b,n)=>new File([b],n,{type:b.type});
 const pdfFile=async(doc,n)=>named(new Blob([await doc.save()],{type:'application/pdf'}),n);
-const open=async f=>PDFLib.PDFDocument.load(await f.arrayBuffer());
-async function render(file,scale,type,qual,each){const d=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;
+// a password-protected PDF gets a plain message and a button that takes it to Unlock PDF
+let lockedFile=null;
+const lockedMsg=f=>f.name+' is password-protected. Unlock it first.';
+function isLocked(f,e){if(e.name!='PasswordException'&&!/is encrypted/i.test(e.message))return false;lockedFile=f;return true}
+function offerUnlock(){const f=lockedFile;if(!f)return;const b=document.createElement('button');b.type='button';b.className='go';b.textContent='🔓 Unlock it now';
+ b.onclick=()=>{openTool('Unlock PDF');files=[f];list()};$('msg').append(b)}
+function showLocked(f,e){if(!isLocked(f,e))return false;$('msg').textContent=lockedMsg(f);offerUnlock();return true}
+const open=async f=>{try{return await PDFLib.PDFDocument.load(await f.arrayBuffer())}catch(e){throw isLocked(f,e)?Error(lockedMsg(f)):e}};
+async function render(file,scale,type,qual,each){const d=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise.catch(e=>{throw isLocked(file,e)?Error(lockedMsg(file)):e});
  for(let n=1;n<=d.numPages;n++){$('msg').textContent=`Page ${n} of ${d.numPages}…`;
   const p=await d.getPage(n),v=p.getViewport({scale}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
   await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
@@ -132,9 +139,9 @@ async function thumbs(){const mine=++job;pages=[];drawPages();$('run').disabled=
   for(let n=1;n<=d.numPages&&mine==job;n++){const p=await d.getPage(n),v=p.getViewport({scale:160/p.getViewport({scale:1}).width}),c=document.createElement('canvas');
    c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;res.push({i:n-1,turn:0,src:c.toDataURL('image/jpeg',.7)})}
   if(mine==job){pages=res;drawPages();$('msg').textContent=''}await d.destroy()}
- catch(e){if(mine==job)$('msg').textContent='Cannot open this PDF. If it is locked, unlock it first.'}
+ catch(e){if(mine==job&&!showLocked(files[0],e))$('msg').textContent='Cannot open this PDF. It may be damaged.'}
  if(mine==job)$('run').disabled=false}
-function reset(){out=[];$('save').hidden=true;$('msg').textContent=''}
+function reset(){out=[];$('done').hidden=true;$('printarea').replaceChildren();$('msg').textContent=''}
 function list(){$('list').innerHTML='';files.forEach((f,i)=>{const li=document.createElement('li'),s=document.createElement('span');
  s.textContent=`${f.name} (${kb(f.size)})`;li.append(s);
  for(const [t,fn] of [['↑',()=>{if(i)[files[i-1],files[i]]=[files[i],files[i-1]]}],['✕',()=>files.splice(i,1)]]){
@@ -149,14 +156,13 @@ function openTool(name){cur=tools[name];curName=name;files=[];pages=[];job++;$('
  $('home').hidden=true;$('tool').hidden=false;scrollTo(0,0)}
 function used(){const u=store.get('uses'),o=store.get('opts');u[curName]=(u[curName]||0)+1;store.set('uses',u);
  o[curName]={};for(const el of $('opts').querySelectorAll('select'))o[curName][el.id]=el.value;store.set('opts',o)}
-// favourites first, then most used; ties keep the default order above
-function renderHome(){const u=store.get('uses'),fav=store.get('fav'),names=Object.keys(info).sort((a,b)=>(!!fav[b]-!!fav[a])||(u[b]||0)-(u[a]||0));
+// most used first; ties keep the default order above
+function renderHome(){const u=store.get('uses'),names=Object.keys(info).sort((a,b)=>(u[b]||0)-(u[a]||0));
  $('home').innerHTML='<label class="pick">✨ Pick any file<input type="file" id="any" multiple accept="application/pdf,image/*"></label><div id="hint"></div>';
  const grid=document.createElement('div');grid.className='grid';$('home').append(grid);
- for(const name of names){const wrap=document.createElement('div'),b=document.createElement('button'),star=document.createElement('button');wrap.className='wrap';b.className='card';
+ for(const name of names){const wrap=document.createElement('div'),b=document.createElement('button');wrap.className='wrap';b.className='card';
   b.innerHTML=`<i>${info[name][0]}</i><b>${name}</b><small>${info[name][1]}</small>`;b.onclick=()=>openTool(name);
-  star.className='star';star.textContent=fav[name]?'★':'☆';star.setAttribute('aria-label','Pin '+name);
-  star.onclick=()=>{fav[name]=!fav[name];store.set('fav',fav);renderHome()};wrap.append(b,star);grid.append(wrap)}
+  wrap.append(b);grid.append(wrap)}
  $('any').onchange=e=>suggest([...e.target.files])}
 async function locked(f){try{const d=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;await d.destroy();return false}
  catch(e){if(e.name=='PasswordException')return true;throw e}}
@@ -176,16 +182,37 @@ renderHome();
 $('back').onclick=()=>{renderHome();$('tool').hidden=true;$('home').hidden=false};
 $('file').onchange=e=>{files=cur.one?[...e.target.files]:files.concat([...e.target.files]);e.target.value='';reset();list();thumbs()};
 $('opts').onchange=reset;
-$('run').onclick=async()=>{reset();failed=[];if(!files.length)return $('msg').textContent='Choose a file first.';
+$('run').onclick=async()=>{reset();failed=[];lockedFile=null;if(!files.length)return $('msg').textContent='Choose a file first.';
  $('run').disabled=$('back').disabled=true;$('msg').textContent='Working…';
  try{await need();let res=autoName(await cur.run());const total=a=>a.reduce((n,f)=>n+f.size,0);
   $('msg').textContent=failed.length?`Done: ${res.length} file(s). Skipped ${failed.length}: ${failed.map(x=>x.name+' ('+x.why+')').join('; ')}`:`Done: ${res.length} file(s), ${kb(total(files))} → ${kb(total(res))}`;
   if(res.length>10){const z=new JSZip;res.forEach((f,i)=>z.file(z.files[f.name]?i+'-'+f.name:f.name,f));
    res=[named(await z.generateAsync({type:'blob',mimeType:'application/zip'}),'files_'+today('-')+'.zip')]}
-  out=res;$('save').hidden=false;used()}catch(e){$('msg').textContent=e.message||'Failed'}
+  out=res;showDone();used()}catch(e){$('msg').textContent=e.message||'Failed'}
+ offerUnlock();
  $('run').disabled=$('back').disabled=false};
-$('save').onclick=async()=>{if(navigator.canShare?.({files:out})){try{await navigator.share({files:out});return}catch(e){if(e.name=='AbortError')return}}
- for(const f of out){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}};
+// after a tool finishes: save to the device, send to another app, or print
+const printable=f=>/^(application\/pdf|image\/(jpeg|png|webp))$/.test(f.type);
+// a new name for the result; the ending (.pdf, .jpg) is kept, and several files are numbered
+let made=[];
+$('newname').oninput=()=>{const n=$('newname').value.replace(/[\\/:*?"<>|]/g,'-').trim();
+ out=made.map((f,i)=>n?named(f,n+(made.length>1?'-'+(i+1):'')+(f.name.match(/\.[^.]+$/)?.[0]||'')):f)};
+function showDone(){made=out;$('newname').value='';$('newname').placeholder='Rename: '+base(out[0])+(out.length>1?' (and others)':'');$('done').hidden=false;$('share').hidden=!navigator.canShare?.({files:out});$('print').hidden=!out.some(printable)}
+$('save').onclick=()=>{for(const f of out){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}};
+$('share').onclick=async()=>{try{await navigator.share({files:out})}catch(e){if(e.name!='AbortError')$('msg').textContent='Could not share. Use Save instead.'}};
+// every page is drawn as a picture so phones and laptops print all of them
+$('print').onclick=async()=>{const area=$('printarea'),files=out,b=$('print');b.disabled=true;area.replaceChildren();
+ const add=async src=>{const img=new Image();img.src=src;area.append(img);await img.decode()};
+ try{for(const f of files.filter(printable)){
+   if(f.type!='application/pdf'){await add(URL.createObjectURL(f));continue}
+   await need();const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;
+   try{for(let n=1;n<=doc.numPages;n++){const page=await doc.getPage(n),size=page.getViewport({scale:1}),
+     view=page.getViewport({scale:Math.min(2,2000/Math.max(size.width,size.height))}),c=document.createElement('canvas');
+    c.width=view.width;c.height=view.height;await page.render({canvasContext:c.getContext('2d'),viewport:view,intent:'print'}).promise;
+    await add(c.toDataURL('image/jpeg',.92));c.width=c.height=0}}finally{await doc.destroy()}}
+  if(out===files)print()}
+ catch(e){$('msg').textContent='Could not print this file. Save it and print from Files.'}
+ finally{b.disabled=false}};
 // drag files anywhere: into the open tool, or onto the home screen for suggestions
 const fits=f=>cur.accept.split(',').some(a=>a=='image/*'?f.type.startsWith('image/'):isPdf(f));
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
@@ -196,7 +223,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
  const ok=got.filter(fits);if(ok.length){files=cur.one?ok.slice(0,1):files.concat(ok);reset();list();thumbs()}
  if(ok.length<got.length)$('msg').textContent='Some files are the wrong type for this tool.'});
 // self-update: look for a new version on open, on return to the app and hourly; reload only when nothing would be lost
-const VERSION='v32';
+const VERSION='v36';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}

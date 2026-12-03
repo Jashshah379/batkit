@@ -76,7 +76,7 @@ async function signDraw(mine){const stage=$('sgstage');stage.innerHTML='';if(!fi
   const m=new Image;m.id='sigmark';stage.innerHTML='';stage.append(c,m);mark();
   c.onclick=e=>{const r=c.getBoundingClientRect();spot={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};reset();mark()};
   $('msg').textContent=sig?'Tap the page where the signature should go.':'Now add your signature or stamp picture.'}
- catch(e){if(mine==job)$('msg').textContent='Cannot open this PDF. If it is locked, unlock it first.'}}
+ catch(e){if(mine==job&&!showLocked(files[0],e))$('msg').textContent='Cannot open this PDF. It may be damaged.'}}
 async function signInit(){
  try{const r=await (await caches.open('batkit-private')).match(SIG);if(r)sig=await sigFrom(await r.blob())}catch(e){}
  $('sgf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;

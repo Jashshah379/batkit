@@ -1,7 +1,7 @@
 // Price calculator. Round and Fancy prices ship in prices.json.
 (()=>{
 const $=id=>document.getElementById(id);
-const COL=['D','E','F','G','H','I','J','K','L','M'],CLA=['IF','VVS1','VVS2','VS1','VS2','SI1','SI2','SI3','I1','I2','I3'];
+const COL=['D','E','F','G','H','I','J','K','L','M','N'],CLA=['IF','VVS1','VVS2','VS1','VS2','SI1','SI2','SI3','I1','I2','I3'];
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
 let list=get('rap',null);
@@ -10,7 +10,7 @@ function price(shape,ct,colour,clarity){
  const c=Math.floor(ct*100+1e-6)/100,b=list?.blocks.find(b=>b.shape==shape&&c>=b.lo&&c<=b.hi);if(!b)return null;
  const small=Object.keys(b.rows).length==5;
  if(shape=='C'&&clarity=='IF')return null; // parcel tables start at VVS
- const row=small?['D-F','D-F','D-F','G-H','G-H','I-J','I-J','K-L','K-L','M-N'][COL.indexOf(colour)]:colour;
+ const row=small?['D-F','D-F','D-F','G-H','G-H','I-J','I-J','K-L','K-L','M-N','M-N'][COL.indexOf(colour)]:colour;
  const col=small?[0,0,0,1,1,2,3,4,5,6,7][CLA.indexOf(clarity)]:CLA.indexOf(clarity);
  const v=b.rows[row]?.[col];return v==null?null:shape=='C'?v:Math.round(v*100)}
 
@@ -23,14 +23,14 @@ const pctShow=v=>{$('pc').value=(v>0?'+':'')+(v||0).toFixed(2)};
 // show two decimals without ever rounding away something that was typed
 const pad=id=>{const v=$(id).value.trim();if(/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(v))$(id).value=(+v).toFixed(2)};
 const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
-const field=(id,label,ph,mode='decimal')=>`<label>${label}<input id="${id}" inputmode="${mode}" placeholder="${ph}" autocomplete="off"></label>`;
 $('rap').innerHTML=`<div id="rmain"><label>Carat<input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"></label>
-<div class="picks">${[['sh','Shape'],['co','Colour'],['cl','Clarity']].map(([i,t])=>`<small>${t}</small><div class="chips" id="w-${i}"></div>`).join('')}</div>
+<div class="picks">${[['sh','Shape'],['co','Colour'],['cl','Clarity']].map(([i,t])=>`<div class="p-${i}"><small>${t}</small><div class="chips" id="w-${i}"></div></div>`).join('')}</div>
 <div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
-<div class="two"><label class="full">Percent (− discount, + premium)<span class="step"><input id="pc" inputmode="decimal" autocomplete="off"><button type="button" data-step="-0.5" aria-label="Less">−</button><button type="button" data-step="0.5" aria-label="More">+</button></span></label>
-<label>₹ per US$<span class="step"><input id="fx" inputmode="decimal" placeholder="Today's rate" autocomplete="off"><button type="button" id="fxget" aria-label="Refresh rate">⟳</button></span></label>${field('ov','Own list price/ct','Optional')}</div>
+<div class="two"><div class="full"><span class="step"><input id="pc" aria-label="Percent" inputmode="decimal" autocomplete="off"><button type="button" data-step="-0.5" aria-label="Less">−</button><button type="button" data-step="0.5" aria-label="More">+</button></span></div>
+<label class="full rate">₹ per US$<span class="step"><input id="fx" inputmode="decimal" placeholder="Today's rate" autocomplete="off"><button type="button" id="fxget" aria-label="Refresh rate">⟳</button></span></label></div>
 <p id="fxinfo" class="warn" role="status"></p>
-</div><div id="rside"><div id="rout"><p id="rnote" role="status"></p><div><small>List/ct</small><b id="rlist"></b></div>${[['tper','Price/ct'],['ttot','Total'],['tinr','INR']].map(([i,t])=>`<label>${t} ✎<input id="${i}" inputmode="decimal" autocomplete="off"></label>`).join('')}</div></div>
+<div class="quote"><button type="button" id="qshare">↗ Share quote</button><label><input type="checkbox" id="qpct"> show %</label></div>
+</div><div id="rside"><div id="rout"><p id="rnote" role="status"></p><div><small>List/ct</small><b id="rlist"></b></div>${[['tper','Price/ct'],['ttot','Total'],['tinr','INR']].map(([i,t])=>`<label>${t}<input id="${i}" inputmode="decimal" autocomplete="off"></label>`).join('')}</div></div>
 <div id="rgridbox"><h4 id="rgtitle"></h4><table id="rgrid"></table></div>`;
 
 function listDate(text){if(!text)return null;const m=text.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);
@@ -59,17 +59,19 @@ async function fxFetch(force){
  catch(e){if(force)fxInfo('Could not get the rate. Check your internet.')}
  finally{$('fxget').disabled=false}}
 
-const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','fx','ct','ov'];
+const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','fx'];
 // a typed price is kept exactly; the percent box shows it rounded to two decimals
 const TARGETS=['tper','ttot','tinr'];let exact=null;
-const stoneKey=()=>['sh','co','cl','ct','ov','pc'].map(i=>$(i).value).join('|');
-const listPrice=()=>{const ct=+$('ct').value,ov=+$('ov').value;return ov>0?ov:ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null};
+const pctText=p=>`${p<0?'-':'+'}${Math.abs(p).toFixed(2)}%`;
+const stoneKey=()=>['sh','co','cl','ct','pc'].map(i=>$(i).value).join('|');
+const listPrice=()=>{const ct=+$('ct').value;return ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null};
 function calc(){
  set('rapForm',Object.fromEntries(KEEP.map(i=>[i,$(i).value])));
  const ct=+$('ct').value,fx=+$('fx').value||0,pct=exact?.key==stoneKey()?exact.pct:pctValue();
  for(const k in chips)chips[k]();
+ grid();
  const rap=listPrice(),ok=ct>0&&rap>0&&pct>=-100;
- $('rnote').textContent=!(ct>0)?'Enter the carat.':!rap?'No list price for this stone. Type your own list price/ct.':ok?'':'Check the percent.';
+ $('rnote').textContent=!(ct>0)?'Enter the carat.':!rap?'No list price for this size.':ok?'':'Check the percent.';
  $('rlist').textContent=rap?usd(rap):'—';
  const per=ok?rap*(1+pct/100):0;
  for(const [id,v,show] of [['tper',per,usd],['ttot',per*ct,usd],['tinr',per*ct*fx,inr]]){
@@ -109,9 +111,20 @@ for(const id of TARGETS){const el=$(id);
  // the box empties on tap so the new price replaces the old one, which stays visible in grey
  el.onfocus=()=>{el.placeholder=el.value;el.value=''};
  el.oninput=()=>fromTarget(id);el.onblur=()=>calc()}
-for(const id of ['ct','fx','ov'])$(id).addEventListener('change',()=>pad(id));
-['ct','fx','ov'].forEach(pad);void 0;
-$('rap').addEventListener('input',e=>{if(TARGETS.includes(e.target.id))return;if(e.target.id=='pc')exact=null;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
+for(const id of ['ct','fx'])$(id).addEventListener('change',()=>pad(id));
+// every visit starts at 1.00 ct; tapping the box empties it, and leaving it empty puts the old size back
+const ctBox=$('ct');ctBox.value='1.00';
+ctBox.onfocus=()=>{ctBox.placeholder=ctBox.value;ctBox.value=''};
+ctBox.onblur=()=>{if(!ctBox.value)ctBox.value=ctBox.placeholder;pad('ct');calc()};
+pad('fx');
+$('rap').addEventListener('input',e=>{if(TARGETS.includes(e.target.id)||e.target.id=='qpct')return;if(e.target.id=='pc')exact=null;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
+// quote for a buyer: the list price and percent stay out unless "show %" is ticked
+$('qshare').onclick=async()=>{const ct=+$('ct').value,rap=listPrice();if(!(ct>0&&rap))return;
+ const pct=exact?.key==stoneKey()?exact.pct:pctValue(),fx=+$('fx').value,per=rap*(1+pct/100);if(!(per>=0))return;
+ const text=[`${SHAPE[$('sh').value]} ${ct.toFixed(2)} ct ${$('co').value} ${$('cl').value}`,$('qpct').checked?`${pctText(pct)} to list`:'',
+  `Price/ct: ${usd(per)}`,`Total: ${usd(per*ct)}`,fx?`INR: ${inr(per*ct*fx)}`:''].filter(Boolean).join('\n');
+ if(navigator.share){try{await navigator.share({text});return}catch(e){if(e.name=='AbortError')return}}
+ window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener')};
 $('fxget').onclick=e=>{e.preventDefault();fxFetch(true)};
 calc();fxInfo();
 // the prices shipped with the site always win; older tables of other shapes already on this device are kept
@@ -120,6 +133,8 @@ calc();fxInfo();
 window.rapPrice=price;
 
 for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{const rap=b.dataset.tab=='rap';
+ // tapping Files again (so a double tap from anywhere) goes back to the home screen
+ if(!rap&&b.classList.contains('on')&&!$('tool').hidden&&!$('back').disabled)$('back').click();
  $('rap').hidden=!rap;$('files').hidden=rap;for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);set('tab',b.dataset.tab);if(rap){calc();fxInfo();fxFetch()}};
 if(get('tab')=='rap')document.querySelector('#tabs [data-tab=rap]').click();
 })();
