@@ -6,8 +6,35 @@ const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){ret
 const set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
 let list=get('rap',null),saved=get('rapSaved',[]),result=null;
 
+// Excel list: read from its "Lookup Data" sheet (Shape, From ct, To ct, Color, Clarity, List in hundreds)
+async function parseXlsx(file){
+ const bad=()=>Error('Could not read this Excel price list, so nothing was changed.');
+ const zip=await JSZip.loadAsync(await file.arrayBuffer());
+ const xml=async p=>zip.file(p)?new DOMParser().parseFromString(await zip.file(p).async('string'),'application/xml'):null;
+ const all=(n,t)=>[...n.getElementsByTagNameNS('*',t)];
+ const wb=await xml('xl/workbook.xml'),rels=await xml('xl/_rels/workbook.xml.rels'),ss=await xml('xl/sharedStrings.xml');
+ const shared=ss?all(ss,'si').map(s=>all(s,'t').map(t=>t.textContent).join('')):[];
+ const sheet=async name=>{const s=wb&&all(wb,'sheet').find(s=>s.getAttribute('name')==name);if(!s)return null;
+  const id=s.getAttribute('r:id'),to=all(rels,'Relationship').find(r=>r.getAttribute('Id')==id).getAttribute('Target');
+  const doc=await xml(to.startsWith('/')?to.slice(1):'xl/'+to);
+  return all(doc,'row').map(r=>{const o={};for(const c of all(r,'c')){const type=c.getAttribute('t'),v=all(c,type=='inlineStr'?'t':'v')[0]?.textContent;
+    o[c.getAttribute('r').replace(/\d+/,'')]=type=='s'?shared[+v]:v}return o})};
+ const data=await sheet('Lookup Data');if(!data)throw bad();
+ const head=data[0]||{};if(head.B!='Shape'||head.D!='From ct'||head.E!='To ct'||head.F!='Color'||head.G!='Clarity'||!/hundreds/.test(head.H))throw bad();
+ const blocks={};
+ for(const r of data.slice(1)){
+  const shape={Round:'R',Pear:'P'}[r.B],k=CLA.indexOf(r.G),v=+r.H;
+  if(!shape||k<0||!COL.includes(r.F)||!(v>0))continue;
+  const b=blocks[shape+r.D]||(blocks[shape+r.D]={shape,lo:+r.D,hi:+r.E,rows:{}});
+  (b.rows[r.F]||(b.rows[r.F]=Array(11).fill(null)))[k]=v}
+ const good=Object.values(blocks);
+ if(good.length<20||good.some(b=>Object.keys(b.rows).length!=10||Object.values(b.rows).some(row=>row.includes(null))))throw bad();
+ const title=(await sheet('Rounds'))?.[0]?.A||'';
+ return {date:(title.match(/\d\d\/\d\d\/\d{4}/)||[''])[0],blocks:good}}
+
 async function parse(file){
  await need();
+ if(/\.xlsx$/i.test(file.name))return parseXlsx(file);
  const doc=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,blocks=[];let date='';
  for(let n=1;n<=doc.numPages;n++){
   const items=(await (await doc.getPage(n)).getTextContent()).items.filter(i=>i.str.trim());
@@ -45,7 +72,7 @@ function price(shape,ct,colour,clarity){
 const usd=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2});
 const inr=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:0});
 const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
-$('rap').innerHTML=`<div><div class="rbar"><div id="rinfo"></div><button id="rmenu" aria-label="Import or export price list">⇅</button></div><div id="ractions" hidden><label class="pick">Import PDF<input type="file" id="rf" accept="application/pdf"></label><button id="rexport">Export PDF</button></div>
+$('rap').innerHTML=`<div><div class="rbar"><div id="rinfo"></div><button id="rmenu" aria-label="Import or export price list">⇅</button></div><div id="ractions" hidden><label class="pick">Import PDF / Excel<input type="file" id="rf" accept="application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><button id="rexport">Export list</button></div>
 <label>Carat<input id="ct" inputmode="decimal" placeholder="1.00"></label>
 <div class="wheels">${[['sh','Shape'],['co','Colour'],['cl','Clarity'],['wp','%Rap']].map(([i,t])=>`<div><small>${t}</small><div class="wheel" id="w-${i}"></div></div>`).join('')}</div>
 <select id="sh" hidden><option value="R">Round</option><option value="P">Fancy</option></select><select id="co" hidden>${opts(COL)}</select><select id="cl" hidden>${opts(CLA)}</select>
@@ -54,14 +81,14 @@ $('rap').innerHTML=`<div><div class="rbar"><div id="rinfo"></div><button id="rme
 <label>₹ per US$<input id="fx" inputmode="decimal" placeholder="Today's rate"></label><label>Rap/ct override<input id="ov" inputmode="decimal" placeholder="Optional"></label></div>
 </div><div id="rside"><div id="rout"></div><button class="go" id="rsave">Save to list</button><div id="rlist"></div></div>`;
 
-function info(msg){$('rinfo').textContent=msg||(list?`Price list dated ${list.date||'(date not found)'}`:'No price list yet. Tap ⇅ to import your PDF.')}
+function info(msg){$('rinfo').textContent=msg||(list?`Price list dated ${list.date||'(date not found)'}`:'No price list yet. Tap ⇅ to import your PDF or Excel.')}
 function calc(){
  set('rapForm',Object.fromEntries(['sh','co','cl','sg','pc','fx'].map(i=>[i,$(i).value])));
  const ct=+$('ct').value,pct=+$('pc').value||0,fx=+$('fx').value||0,ov=+$('ov').value;
  result=null;$('rsave').disabled=true;
  const rap=ov>0?ov:ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null;
  if(!(ct>0)){$('rout').textContent='Enter the carat.';return}
- if(!rap){$('rout').textContent=list?'No list price for this size. Use the override.':'Tap ⇅ to import the Rap PDF, or type an override.';return}
+ if(!rap){$('rout').textContent=list?'No list price for this size. Use the override.':'Tap ⇅ to import the Rap list, or type an override.';return}
  const per=rap*(1+ +$('sg').value*pct/100);if(!(per>=0)){$('rout').textContent='Check the percent.';return}
  const total=per*ct;
  $('rout').innerHTML=`<div><small>Rap/ct</small><b>${usd(rap)}</b></div><div><small>Price/ct</small><b>${usd(per)}</b></div><div><small>Total</small><b>${usd(total)}</b></div><div><small>INR</small><b>${fx?inr(total*fx):'Add rate'}</b></div>`;
@@ -93,12 +120,12 @@ $('rf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)ret
  catch(err){info(err.name=='PasswordException'?'This PDF is locked. Unlock it first.':err.message)}};
 $('rsave').onclick=()=>{if(result){saved.unshift(result);set('rapSaved',saved);draw()}};
 // the imported PDF is kept only on this device, so it can be exported again
-async function keep(f){try{const c=await caches.open('batkit-private');await c.put('my-rap.pdf',new Response(f,{headers:{'x-name':encodeURIComponent(f.name)}}))}catch(e){}}
+async function keep(f){try{const c=await caches.open('batkit-private');await c.put('my-rap.pdf',/* key kept for older imports */new Response(f,{headers:{'x-name':encodeURIComponent(f.name),'x-type':f.type}}))}catch(e){}}
 let mine=null;
 async function loadMine(){try{const r=await (await caches.open('batkit-private')).match('my-rap.pdf');
- if(r)mine=new File([await r.blob()],decodeURIComponent(r.headers.get('x-name')||'rap.pdf'),{type:'application/pdf'})}catch(e){}}
+ if(r)mine=new File([await r.blob()],decodeURIComponent(r.headers.get('x-name')||'rap.pdf'),{type:r.headers.get('x-type')||'application/pdf'})}catch(e){}}
 $('rmenu').onclick=async()=>{$('ractions').hidden=!$('ractions').hidden;await loadMine()};
-$('rexport').onclick=async()=>{if(!mine)await loadMine();if(!mine)return info('Import the PDF once more to enable export.');
+$('rexport').onclick=async()=>{if(!mine)await loadMine();if(!mine)return info('Import the list once more to enable export.');
  if(navigator.maxTouchPoints>1&&navigator.canShare?.({files:[mine]})){try{await navigator.share({files:[mine]})}catch(e){}return}
  const a=document.createElement('a');a.href=URL.createObjectURL(mine);a.download=mine.name;a.click()};
 info();calc();draw();
