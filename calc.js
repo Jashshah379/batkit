@@ -1,0 +1,68 @@
+// Calculator tab. History stays on this device.
+(()=>{
+const $=id=>document.getElementById(id);
+const read=()=>{try{const h=JSON.parse(localStorage.getItem('calcHist'));return Array.isArray(h)?h:[]}catch(e){return []}};
+let hist=read(),expr='',done=false; // expr: plain numbers with + - × ÷ and %
+const OPS='+-×÷',KEYS=[['AC','ac','fn'],['+/−','neg','fn'],['%','%','fn'],['←','back','fn'],['⧉','copy','fn'],
+ ['7'],['8'],['9'],['÷','÷','op'],['🗑','clear','fn'],['4'],['5'],['6'],['×','×','op'],['☰','full','fn'],
+ ['1'],['2'],['3'],['−','-','op'],['=','=','op eq'],['0','0','zero'],['.'],['+','+','op']];
+const LABEL={ac:'All clear',neg:'Change sign',back:'Delete',copy:'Copy result',clear:'Clear history',full:'Show more history'};
+$('calc').innerHTML='<div id="chist"></div><div id="cexpr"></div><div id="cout">0</div><div id="ckeys">'+
+ KEYS.map(([t,k=t,c=''])=>`<button type="button" class="${c}" data-k="${k}"${LABEL[k]?` aria-label="${LABEL[k]}" title="${LABEL[k]}"`:''}>${t}</button>`).join('')+'</div>';
+
+// Indian digit grouping, without touching what is still being typed after the point
+const group=n=>{const [a,b]=n.split('.');return (a.startsWith('-')?'-':'')+Number(a.replace('-','')||0).toLocaleString('en-IN')+(b===undefined?'':'.'+b)};
+const show=e=>e.replace(/\d+(\.\d*)?/g,group).replace(/-/g,'−');
+const plain=v=>{const s=String(+v.toPrecision(12));return s.includes('e')?v.toFixed(10).replace(/\.?0+$/,''):s};
+
+// × and ÷ before + and −. As on a phone, 200+10% means 200 plus 10% of 200
+function value(e){
+ const t=e.replace(/[+\-×÷]$/,'').match(/(?<![\d.%])-?(\d+\.?\d*|\.\d+)%?|[+\-×÷]/g);if(!t)return null;
+ const num=s=>parseFloat(s),pc=s=>s.endsWith('%');
+ let total=0,sign=1,term=pc(t[0])?num(t[0])/100:num(t[0]),lone=pc(t[0]),first=true;
+ const close=()=>{total=first?sign*term:total+sign*(lone?total*term:term);first=false};
+ for(let i=1;i<t.length;i+=2){const op=t[i],s=t[i+1],v=pc(s)?num(s)/100:num(s);
+  if(op=='×'){term*=v;lone=false}else if(op=='÷'){term/=v;lone=false}
+  else{close();sign=op=='+'?1:-1;term=v;lone=pc(s)}}
+ close();return total}
+
+const today=()=>new Date().toLocaleDateString('en-CA');
+const dayName=d=>new Date(d+'T00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short'});
+function drawHist(){const box=$('chist');box.textContent='';let day='';
+ for(const h of hist){if(h.d!=day){day=h.d;const x=document.createElement('div');x.className='cday';x.textContent=dayName(day);box.append(x)}
+  const row=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');
+  a.textContent=show(h.e)+'=';b.textContent=show(h.r);row.append(a,b);row.onclick=()=>use(h.r);box.append(row)}
+ box.scrollTop=box.scrollHeight}
+function save(){try{localStorage.setItem('calcHist',JSON.stringify(hist))}catch(e){}}
+function draw(note){const v=value(expr);
+ $('cout').textContent=note||(expr?show(expr):'0');
+ $('cexpr').textContent=!note&&!done&&/[+\-×÷%]/.test(expr.slice(1))&&Number.isFinite(v)?'= '+show(plain(v)):'';
+ $('cout').style.fontSize=`clamp(22px,${Math.min(15,150/Math.max(1,$('cout').textContent.length))}vw,56px)`}
+// put an old result into the sum
+function use(r){if(done||!expr)expr=r;else if(OPS.includes(expr.at(-1)))expr+=r;else expr=r;done=false;draw()}
+const last=()=>expr.match(/(?<![\d.%])-?[\d.]*%?$/)?.[0]??'';
+
+function press(k){
+ if(/^[\d.]$/.test(k)){if(done){expr='';done=false}const n=last();
+  if(n.endsWith('%')||k=='.'&&n.includes('.')||expr.length>60)return;
+  if(k=='.'&&!/\d$/.test(n))expr+='0';else if(n=='0'||n=='-0')expr=expr.slice(0,-1);expr+=k}
+ else if(OPS.includes(k)){done=false;if(!expr)expr='0';expr=expr.replace(/[+\-×÷.]$/,'')+k}
+ else if(k=='%'){if(/\d$/.test(expr)){expr+='%';done=false}}
+ else if(k=='neg'){const n=last();if(n){expr=expr.slice(0,-n.length)+(n[0]=='-'?n.slice(1):'-'+n);done=false}}
+ else if(k=='back'){expr=done?'':expr.slice(0,-1).replace(/(^|[+\-×÷])-$/,'$1');done=false}
+ else if(k=='ac'){expr='';done=false}
+ else if(k=='='){if(done||!expr)return;const e=expr.replace(/[+\-×÷.]$/,''),v=value(e);if(v===null)return;
+  if(!Number.isFinite(v)){expr='';return draw('Cannot divide by 0')}
+  const r=plain(v);if(e!=r){hist=hist.concat({d:today(),e,r}).slice(-200);save();drawHist()}expr=r;done=true}
+ else if(k=='copy'){const v=value(expr);if(Number.isFinite(v)&&navigator.clipboard)navigator.clipboard.writeText(plain(v)).then(()=>{$('cexpr').textContent='Copied'},()=>{});return}
+ else if(k=='clear'){if(hist.length&&confirm('Clear calculator history?')){hist=[];save();drawHist()}return}
+ else if(k=='full'){$('calc').classList.toggle('full');drawHist();return}
+ draw()}
+$('ckeys').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(k)press(k)};
+// laptop keyboard
+addEventListener('keydown',e=>{if($('calc').hidden||e.metaKey||e.ctrlKey||e.altKey)return;
+ const k={'*':'×',x:'×','/':'÷',Enter:'=','=':'=',Backspace:'back',Escape:'ac',Delete:'ac'}[e.key]||(/^[\d.+\-%]$/.test(e.key)?e.key:null);
+ if(k){e.preventDefault();press(k)}});
+window.calcShow=drawHist;
+drawHist();draw();
+})();

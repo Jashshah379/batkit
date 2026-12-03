@@ -146,9 +146,9 @@ calc();fxInfo();
  list={date:p.date,blocks:p.blocks.concat((list?.blocks||[]).filter(b=>!p.blocks.some(n=>n.shape==b.shape)))};set('rap',list);calc()}catch(e){}})();
 window.rapPrice=price;
 
-for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{const rap=b.dataset.tab=='rap';
+for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{const tab=b.dataset.tab,rap=tab=='rap';
  // tapping Files again (so a double tap from anywhere) goes back to the home screen
- if(!rap&&b.classList.contains('on')&&!$('tool').hidden&&!$('back').disabled)$('back').click();
- $('rap').hidden=!rap;$('files').hidden=rap;for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);set('tab',b.dataset.tab);if(rap){calc();fxInfo();fxFetch()}};
-if(get('tab')=='rap')document.querySelector('#tabs [data-tab=rap]').click();
+ if(tab=='files'&&b.classList.contains('on')&&!$('tool').hidden&&!$('back').disabled)$('back').click();
+ $('rap').hidden=!rap;$('files').hidden=tab!='files';$('calc').hidden=tab!='calc';if(tab=='calc')calcShow();for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);set('tab',b.dataset.tab);if(rap){calc();fxInfo();fxFetch()}};
+if(['rap','calc'].includes(get('tab')))document.querySelector(`#tabs [data-tab=${get('tab')}]`).click();
 })();

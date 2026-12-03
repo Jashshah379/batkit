@@ -143,14 +143,23 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
 #edmodes{display:flex;gap:6px}#edmodes button{flex:auto;min-width:0;margin:6px 0;padding:8px 4px;font-size:14px}#edmodes button.on{background:var(--a);color:#fff}
 #edstage canvas{max-height:70vh}#edstage #edmarks{position:absolute;left:0;top:0;width:100%;height:100%;max-height:none;border-color:transparent}
 @media(max-width:899px){#home label.pick{padding:9px 12px;font-size:14px;border-radius:14px}}
+#calc:not([hidden]){display:flex;flex-direction:column;height:calc(100vh - 122px);height:calc(100dvh - 122px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:430px}
+#chist{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;text-align:right;font-size:17px;color:var(--mu);overflow-wrap:anywhere}
+#chist>div{padding:5px 2px;cursor:pointer}#chist>div:first-child{margin-top:4px}#chist b{color:var(--tx)}#chist .cday{color:var(--a);font-weight:600;cursor:default}
+#cexpr{text-align:right;color:var(--mu);min-height:20px}#cout{text-align:right;font-weight:300;line-height:1.2;min-height:62px;display:flex;align-items:flex-end;justify-content:flex-end;overflow-wrap:anywhere;word-break:break-all;margin-bottom:6px}
+#ckeys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:min(68px,9.4vh);gap:6px}
+#ckeys button{margin:0;padding:0;min-height:0;width:100%;height:100%;border-radius:999px;font-size:26px}
+#ckeys .fn{color:var(--a);font-size:20px}#ckeys .op{background:var(--a);color:#fff;border:0}#ckeys .eq{grid-column:5;grid-row:4/span 2}#ckeys .zero{grid-column:span 2}
+#calc.full #ckeys,#calc.full #cout,#calc.full #cexpr{grid-auto-rows:38px}#calc.full #cout,#calc.full #cexpr{display:none}#calc.full #ckeys button:not([data-k=full]){display:none}#calc.full #ckeys [data-k=full]{grid-column:1/-1}
+@media(min-width:900px){#calc:not([hidden]){max-width:460px;margin:0 auto;height:calc(100vh - 80px)}#ckeys{grid-auto-rows:min(72px,9vh)}}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
 <div id="tool" hidden><button id="back">‹ All tools</button><h2 id="title"></h2>
 <label class="pick">＋ Choose files<input type="file" id="file"></label><ul id="list"></ul><div id="opts"></div>
 <button class="go" id="run">Start</button><div id="msg"></div><div id="done" hidden><input id="newname" aria-label="New file name" autocomplete="off"><button class="go" id="save">⬇ Save</button><button class="go" id="share">↗ Share</button><button class="go" id="print">🖨 Print</button></div></div>
-</div><div id="rap" hidden></div>
-<nav id="tabs"><button data-tab="files" class="on">🗂️ Files</button><button data-tab="rap">💎 Price</button></nav>
+</div><div id="rap" hidden></div><div id="calc" hidden></div>
+<nav id="tabs"><button data-tab="files" class="on">🗂️ Files</button><button data-tab="rap">💎 Price</button><button data-tab="calc">🧮 Calc</button></nav>
 <div id="printarea"></div>
-<script src="app.js"></script><script src="tools.js"></script><script src="rap.js"></script>
+<script src="app.js"></script><script src="tools.js"></script><script src="calc.js"></script><script src="rap.js"></script>
 </body></html>
