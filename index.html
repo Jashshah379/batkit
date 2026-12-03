@@ -61,6 +61,7 @@ input,select,textarea{font-size:16px!important}
 #ractions>label{font-size:15px}
 #search,.dsel,#rgridbox{display:none}
 #update{margin:0 0 10px}
+#hard{width:auto;min-height:40px;margin:0 0 10px;padding:8px 12px;font-size:14px;color:var(--a)}
 .warn{color:#d92d20!important;font-weight:700}
 .fxrow{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mu);margin-top:4px}
 .fxrow button,.row button{width:auto;min-height:40px;margin:0;padding:8px 12px;font-size:14px}
@@ -68,8 +69,6 @@ input,select,textarea{font-size:16px!important}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.row>*{flex:1}
 .row label{margin:0;text-align:center;border:1px solid var(--ln);border-radius:14px;background:var(--card);padding:8px 12px;font-size:14px;color:var(--tx);position:relative}
 .row label input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
-#rtotal{background:var(--soft);border-radius:14px;padding:12px;margin-top:12px;font-size:14px}#rtotal:empty{display:none}
-#rlist li{padding:8px 6px 8px 14px;word-break:normal}#rlist small{display:block;color:var(--mu)}
 details{margin-top:12px}summary{color:var(--a);font-weight:600;font-size:14px;min-height:32px}
 .stage{position:relative;margin:10px auto;touch-action:none;user-select:none;-webkit-user-select:none;width:fit-content;max-width:100%}
 .stage canvas,.stage>img.base{display:block;max-width:100%;max-height:60vh;border:1px solid var(--ln)}
@@ -103,12 +102,12 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
 .lockbox{background:var(--card);border-radius:14px;padding:12px;margin-top:10px}
 #rlock input,#rlock button{margin:6px 0}#rpmsg button{width:100%}
 </style></head><body>
-<header><h1>BatKit</h1><div id="off">Preparing offline use…</div></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
+<header><h1>BatKit</h1><div id="off">Preparing offline use…</div><button id="hard">⟳ Hard refresh</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
 <div id="tool" hidden><button id="back">‹ All tools</button><h2 id="title"></h2>
 <label class="pick">＋ Choose files<input type="file" id="file"></label><ul id="list"></ul><div id="opts"></div>
 <button class="go" id="run">Start</button><div id="msg"></div><button class="go" id="save" hidden>Save / Share</button></div>
 </div><div id="rap" hidden></div>
-<nav id="tabs"><button data-tab="files" class="on">🗂️ Files</button><button data-tab="rap">💎 Rap</button></nav>
+<nav id="tabs"><button data-tab="files" class="on">🗂️ Files</button><button data-tab="rap">💎 Price</button></nav>
 <script src="app.js"></script><script src="tools.js"></script><script src="rap.js"></script>
 </body></html>

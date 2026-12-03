@@ -1,10 +1,10 @@
-// Rapaport calculator. No prices ship with the app: they are read from the user's own PDF and kept on this phone.
+// Price calculator. Round and Fancy prices ship in prices.json; other lists can be imported and stay on this device.
 (()=>{
 const $=id=>document.getElementById(id);
 const COL=['D','E','F','G','H','I','J','K','L','M'],CLA=['IF','VVS1','VVS2','VS1','VS2','SI1','SI2','SI3','I1','I2','I3'];
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
-let list=get('rap',null),saved=get('rapSaved',[]),result=null;
+let list=get('rap',null);
 
 // Excel list: read from its "Lookup Data" sheet (Shape, From ct, To ct, Color, Clarity, List in hundreds)
 async function parseXlsx(file){
@@ -94,18 +94,17 @@ $('rap').innerHTML=`<div id="rmain"><div class="rbar"><div id="rinfo"></div><but
 <form id="runlock" class="lockbox" hidden><b id="rltitle"></b><input id="rlpw" type="password" placeholder="Password" autocomplete="current-password"><button class="go">Unlock prices</button><p id="rlmsg"></p></form>
 <details id="rlock"><summary>Make locked copy for other devices</summary><p>Use a long password, such as five random words. Anyone can download the locked file and keep guessing.</p><input id="rp1" type="password" placeholder="New password (16+ characters)" autocomplete="new-password"><input id="rp2" type="password" placeholder="Type it again" autocomplete="new-password"><button id="rmake">Make locked copy</button><p id="rpmsg"></p></details>
 <label>Carat<input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"></label>
-<div class="wheels">${[['sh','Shape'],['co','Colour'],['cl','Clarity'],['wp','%Rap']].map(([i,t])=>`<div><small>${t}</small><div class="wheel" id="w-${i}"></div></div>`).join('')}</div>
+<div class="wheels">${[['sh','Shape'],['co','Colour'],['cl','Clarity'],['wp','%List']].map(([i,t])=>`<div><small>${t}</small><div class="wheel" id="w-${i}"></div></div>`).join('')}</div>
 <div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option><option value="C">Parcel</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
 <select id="wp" hidden></select>
 <div class="two"><label>Type<select id="sg"><option value="-1">Discount</option><option value="1">Premium</option></select></label>${field('pc','Percent (type)','0')}
-${field('fx','₹ per US$',"Today's rate")}${field('ov','Rap/ct override','Optional')}</div>
+${field('fx','₹ per US$',"Today's rate")}${field('ov','List/ct override','Optional')}</div>
 <div class="fxrow"><span id="fxinfo"></span><button id="fxget">Get latest</button></div>
-<div class="two">${field('ref','Stone no.','Optional','text')}${field('party','Party (never quoted)','Optional','text')}</div>
 <details><summary>Work back from a target price</summary><div class="two"><label>Target is<select id="rv"><option value="ct">US$ per ct</option><option value="usd">Total US$</option><option value="inr">Total ₹</option></select></label>${field('rt','Target amount','')}</div><button id="rsolve">Set the percent</button><p id="rvmsg"></p></details>
-</div><div id="rside"><div id="rout"></div><button class="go" id="rsave">Save to list</button><div id="rtotal"></div><div id="rlist"></div><div class="row" id="rshare"></div></div>
+</div><div id="rside"><div id="rout"></div></div>
 <div id="rgridbox"><h4 id="rgtitle"></h4><table id="rgrid"></table></div>`;
 
-// Rap lists come out weekly, so anything over 7 days old is flagged
+// Price lists come out weekly, so anything over 7 days old is flagged
 function listDate(text){if(!text)return null;const m=text.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);
  if(!m){const d=new Date(text);return isNaN(d)?null:d}
  const [,a,b,y]=m,now=Date.now();
@@ -134,20 +133,19 @@ async function fxFetch(force){
   $('fx').value=v.toFixed(2);fxMeta={auto:true,at:j.time_last_update_unix*1000,checked:Date.now()};set('rapFx',fxMeta);calc();fxInfo()}
  catch(e){if(force)fxInfo('Could not get the rate. Check your internet.')}}
 
-const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','sg','pc','fx','ct','ov','ref','party'];
+const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','sg','pc','fx','ct','ov'];
 const pctText=p=>`${p<0?'-':'+'}${+Math.abs(p).toFixed(2)}%`;
 function calc(){
  set('rapForm',Object.fromEntries(KEEP.map(i=>[i,$(i).value])));
  const ct=+$('ct').value,pct=+$('pc').value||0,fx=+$('fx').value||0,ov=+$('ov').value;
- result=null;$('rsave').disabled=true;grid();
+ grid();
  const rap=ov>0?ov:ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null;
  if(!(ct>0)){$('rout').textContent='Enter the carat.';return}
- if(!rap){$('rout').textContent=list?'No list price for this stone. Use the override.':'Tap ⇅ to import the Rap list, or type an override.';return}
+ if(!rap){$('rout').textContent=list?'No list price for this stone. Use the override.':'Tap ⇅ to import the price list, or type an override.';return}
  const signed=+$('sg').value*pct,per=rap*(1+signed/100);if(!(per>=0)){$('rout').textContent='Check the percent.';return}
  const total=per*ct;
- $('rout').innerHTML=`<div><small>Rap/ct</small><b>${usd(rap)}</b></div><div><small>Price/ct</small><b>${usd(per)}</b></div><div><small>Total</small><b>${usd(total)}</b></div><div><small>INR</small><b>${fx?inr(total*fx):'Add rate'}</b></div>`;
- result={sh:$('sh').value,ct,co:$('co').value,cl:$('cl').value,rap,pct:signed,per,total,fx};
- $('rsave').disabled=false}
+ $('rout').innerHTML=`<div><small>List/ct</small><b>${usd(rap)}</b></div><div><small>Price/ct</small><b>${usd(per)}</b></div><div><small>Total</small><b>${usd(total)}</b></div><div><small>INR</small><b>${fx?inr(total*fx):'Add rate'}</b></div>`;
+}
 
 // desktop price table for the current size; click a cell to pick colour and clarity
 function grid(){const ct=+$('ct').value,sh=$('sh').value,table=$('rgrid');table.innerHTML='';
@@ -166,41 +164,11 @@ function solve(){const ct=+$('ct').value,ov=+$('ov').value,fx=+$('fx').value,t=+
  if(!(t>0))return say('Type the target amount.');
  if(mode=='inr'&&!(fx>0))return say('Add the ₹ rate first.');
  const per=mode=='ct'?t:mode=='usd'?t/ct:t/fx/ct,p=(per/rap-1)*100;
- $('sg').value=p>0?'1':'-1';$('pc').value=+Math.abs(p).toFixed(2);syncPct();calc();say(`${pctText(p)} to Rap`)}
+ $('sg').value=p>0?'1':'-1';$('pc').value=+Math.abs(p).toFixed(2);syncPct();calc();say(`${pctText(p)} to list`)}
 
-const line=s=>`${s.ct} ct ${SHAPE[s.sh]} ${s.co} ${s.cl}`;
-const full=s=>typeof s=='string'?s:`${[s.ref,s.party].filter(Boolean).join(' · ')}${s.ref||s.party?' | ':''}${line(s)} | Rap ${usd(s.rap)} ${pctText(s.pct)} | ${usd(s.per)}/ct | ${usd(s.total)}${s.fx?' | '+inr(s.total*s.fx):''}`;
-// buyer quote: no Rap, no discount, no party name
-const quote=s=>`${s.ref?s.ref+': ':''}${line(s)}\n${usd(s.per)}/ct · Total ${usd(s.total)}${s.fx?' · '+inr(s.total*s.fx):''}`;
-function parcel(){const all=saved.filter(s=>typeof s!='string');if(!all.length)return null;
- const sum=f=>all.reduce((n,s)=>n+f(s),0),ct=sum(s=>s.ct),total=sum(s=>s.total),rap=sum(s=>s.rap*s.ct);
- return {n:all.length,ct,total,avg:(total/rap-1)*100,inr:all.every(s=>s.fx)?sum(s=>s.total*s.fx):0}}
-async function send(text,button){try{if(navigator.share&&navigator.maxTouchPoints>1)await navigator.share({text});else{await navigator.clipboard.writeText(text);button.textContent='Copied'}}catch(e){}}
 const btn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn(b);return b};
 function download(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click()}
-const valid=s=>typeof s=='string'||(s&&['ct','rap','pct','per','total','fx'].every(k=>Number.isFinite(s[k]))&&SHAPE[s.sh]&&COL.includes(s.co)&&CLA.includes(s.cl));
-function draw(){const box=$('rlist');box.innerHTML='';
- saved.forEach((s,i)=>{const li=document.createElement('li'),t=document.createElement('span');
-  if(typeof s=='string')t.textContent=s;else{const head=document.createElement('b'),sub=document.createElement('small');
-   head.textContent=[s.ref,line(s),s.party].filter(Boolean).join(' · ');sub.textContent=`${pctText(s.pct)} · ${usd(s.per)}/ct · ${usd(s.total)}${s.fx?' · '+inr(s.total*s.fx):''}`;t.append(head,sub)}
-  li.append(t,btn('✕',()=>{saved.splice(i,1);set('rapSaved',saved);draw()}));box.append(li)});
- const p=parcel(),old=saved.length-(p?p.n:0);
- $('rtotal').textContent=p?`Parcel: ${p.n} stone(s) · ${+p.ct.toFixed(2)} ct · ${usd(Math.round(p.total*100)/100)}${p.inr?' · '+inr(p.inr):''} · average ${pctText(p.avg)}${old?` · ${old} older entry(ies) not counted`:''}`:'';
- const row=$('rshare');row.innerHTML='';
- if(saved.length)row.append(btn('Share list',b=>send(saved.map(full).join('\n')+(p?'\n'+$('rtotal').textContent:''),b)));
- if(p){const text=()=>{const q=saved.filter(s=>typeof s!='string').map(quote).join('\n\n');return p.n>1?`${q}\n\nTotal ${+p.ct.toFixed(2)} ct · ${usd(Math.round(p.total*100)/100)}${p.inr?' · '+inr(p.inr):''}`:q};
-  row.append(btn('Copy buyer quote',async b=>{try{await navigator.clipboard.writeText(text());b.textContent='Copied'}catch(e){}}),
-   btn('WhatsApp quote',()=>open('https://wa.me/?text='+encodeURIComponent(text()),'_blank','noopener')))}
- if(saved.length)row.append(btn('Back up',async()=>{const f=new File([JSON.stringify({batkit:'stones',saved})],`batkit-stones_${dmy(Date.now()).replaceAll('/','-')}.json`,{type:'application/json'});
-   if(navigator.maxTouchPoints>1&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name=='AbortError')return}}download(f)}));
- const restore=document.createElement('label'),input=document.createElement('input');restore.textContent='Restore backup';input.type='file';input.accept='.json,application/json';input.id='rrestore';
- input.onchange=async()=>{const f=input.files[0];if(!f)return;
-  try{const j=JSON.parse(await f.text());if(j.batkit!='stones'||!Array.isArray(j.saved)||!j.saved.every(valid))throw 0;
-   const have=new Set(saved.map(s=>JSON.stringify(s)));saved=saved.concat(j.saved.filter(s=>!have.has(JSON.stringify(s))));set('rapSaved',saved);draw()}
-  catch(e){restore.firstChild.textContent='Not a BatKit backup'}};
- restore.append(input);row.append(restore)}
-
-// %Rap wheel runs from +20 to -80 in half-point steps
+// %List wheel runs from +20 to -80 in half-point steps
 for(let v=20;v>=-80;v-=.5)$('wp').add(new Option((v>0?'+':'')+v,v));$('wp').value=0;
 Object.entries(get('rapForm',{})).forEach(([k,v])=>{if(KEEP.includes(k))$(k).value=v});
 const H=40,wheels={};
@@ -214,12 +182,11 @@ for(const id of ['sh','co','cl','wp']){const w=$('w-'+id),sel=$(id);let timer;
 // typing a percent moves the wheel too
 function syncPct(){const v=+$('sg').value*(+$('pc').value||0);$('wp').value=Math.round(v*2)/2;if($('wp').selectedIndex<0)$('wp').value=0;wheels.wp()}
 $('pc').addEventListener('input',syncPct);$('sg').addEventListener('input',syncPct);
-$('rap').addEventListener('input',e=>{if(['rf','rrestore','rv','rt','rlpw','rp1','rp2'].includes(e.target.id))return;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
+$('rap').addEventListener('input',e=>{if(['rf','rv','rt','rlpw','rp1','rp2'].includes(e.target.id))return;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
 $('fxget').onclick=()=>fxFetch(true);$('rsolve').onclick=solve;
 $('rf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;info('Reading…');
  try{const next=await parse(f);list=next;const ok=set('rap',next);await keep(f);info(ok?'':'Loaded, but this device could not store it.');$('ractions').hidden=true;calc()}
  catch(err){info(err.name=='PasswordException'?'This PDF is locked. Unlock it first.':err.message)}};
-$('rsave').onclick=()=>{if(result){saved.unshift({...result,ref:$('ref').value.trim(),party:$('party').value.trim()});set('rapSaved',saved);draw();$('ref').value='';calc()}};
 // the imported PDF is kept only on this device, so it can be exported again
 async function keep(f){try{const c=await caches.open('batkit-private');await c.put('my-rap.pdf',/* key kept for older imports */new Response(f,{headers:{'x-name':encodeURIComponent(f.name),'x-type':f.type}}))}catch(e){}}
 let mine=null;
@@ -229,7 +196,12 @@ $('rmenu').onclick=async()=>{$('ractions').hidden=!$('ractions').hidden;await lo
 $('rexport').onclick=async()=>{if(!mine)await loadMine();if(!mine)return info('Import the list once more to enable export.');
  if(navigator.maxTouchPoints>1&&navigator.canShare?.({files:[mine]})){try{await navigator.share({files:[mine]})}catch(e){}return}
  const a=document.createElement('a');a.href=URL.createObjectURL(mine);a.download=mine.name;a.click()};
-info();calc();draw();fxInfo();
+info();calc();fxInfo();
+// prices shipped with the site replace older tables of the same shape once; other tables on this device are kept
+(async()=>{try{const p=await (await fetch('prices.json')).json();if(!p.blocks?.length||get('rapBuiltin','')==p.date+'/'+p.blocks.length)return;
+ const old=list&&listDate(list.date);
+ if(!old||old<=listDate(p.date)){list={date:p.date,blocks:p.blocks.concat((list?.blocks||[]).filter(b=>!p.blocks.some(n=>n.shape==b.shape)))};if(!set('rap',list))return;info();calc()}
+ set('rapBuiltin',p.date+'/'+p.blocks.length)}catch(e){}})();
 window.rapPrice=price;
 
 // locked copy: the price list encrypted with a password (PBKDF2 + AES-GCM). Only this file is ever meant to be uploaded.
