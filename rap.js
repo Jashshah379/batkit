@@ -26,7 +26,7 @@ const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
 $('rap').innerHTML=`<div id="rmain"><label>Carat<input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"></label>
 <div class="picks">${[['sh','Shape'],['co','Colour'],['cl','Clarity']].map(([i,t])=>`<div class="p-${i}"><small>${t}</small><div class="chips" id="w-${i}"></div></div>`).join('')}</div>
 <div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
-<div class="two"><div class="full"><span class="step"><input id="pc" aria-label="Percent" inputmode="decimal" autocomplete="off"><button type="button" data-step="-0.5" aria-label="Less">−</button><button type="button" data-step="0.5" aria-label="More">+</button></span></div>
+<div class="two"><div class="full"><span class="step"><input id="pc" aria-label="Percent" inputmode="decimal" autocomplete="off"><button type="button" data-step="-0.5" aria-label="Less">−</button><button type="button" data-step="0.5" aria-label="More">+</button><button type="button" id="less"></button></span></div>
 <label class="rate">₹/$<span class="step"><input id="fx" inputmode="decimal" placeholder="Today's rate" autocomplete="off"><button type="button" id="fxget" aria-label="Refresh rate">⟳</button></span></label>
 <div class="quote"><button type="button" id="qshare" aria-label="Share quote" title="Share quote">↗</button><label><input type="checkbox" id="qpct"><span>show %</span></label></div></div>
 <p id="fxinfo" class="warn" role="status"></p>
@@ -64,17 +64,21 @@ const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','fx'];
 const TARGETS=['tper','ttot','tinr'];let exact=null;
 const pctText=p=>`${p<0?'-':'+'}${Math.abs(p).toFixed(2)}%`;
 const stoneKey=()=>['sh','co','cl','ct','pc'].map(i=>$(i).value).join('|');
+// "less" comes off the final total only; price per ct is shown before it
+let less=0;
 const listPrice=()=>{const ct=+$('ct').value;return ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null};
 function calc(){
  set('rapForm',Object.fromEntries(KEEP.map(i=>[i,$(i).value])));
  const ct=+$('ct').value,fx=+$('fx').value||0,pct=exact?.key==stoneKey()?exact.pct:pctValue();
  for(const k in chips)chips[k]();
+ $('less').textContent=`Less ${less}%`;$('less').classList.toggle('on',less>0);
+ $('ttot').parentNode.firstChild.textContent=less?`Total (less ${less}%)`:'Total';
  grid();
  const rap=listPrice(),ok=ct>0&&rap>0&&pct>=-100;
  $('rnote').textContent=!(ct>0)?'Enter the carat.':!rap?'No list price for this size.':ok?'':'Check the percent.';
  $('rlist').textContent=rap?usd(rap):'—';
- const per=ok?rap*(1+pct/100):0;
- for(const [id,v,show] of [['tper',per,usd],['ttot',per*ct,usd],['tinr',per*ct*fx,inr]]){
+ const per=ok?rap*(1+pct/100):0,net=per*ct*(1-less/100);
+ for(const [id,v,show] of [['tper',per,usd],['ttot',net,usd],['tinr',net*fx,inr]]){
   const el=$(id),off=!ok||id=='tinr'&&!fx;el.disabled=off;
   if(off){el.value='';el.placeholder=ok?'Add rate':'—'}else if(el!=document.activeElement)el.value=show(v)}
 }
@@ -82,7 +86,7 @@ function calc(){
 // typing a price per ct, total or rupee amount at the top works out the percent
 function fromTarget(id){const t=+$(id).value.replace(/[^\d.]/g,''),ct=+$('ct').value,fx=+$('fx').value,rap=listPrice();
  if(!(t>0)||!(ct>0)||!rap)return;
- const per=id=='tper'?t:id=='ttot'?t/ct:t/fx/ct,pct=(per/rap-1)*100;
+ const keep=1-less/100,per=id=='tper'?t:id=='ttot'?t/keep/ct:t/fx/keep/ct,pct=(per/rap-1)*100;
  pctShow(+pct.toFixed(2));exact={key:stoneKey(),pct};calc()}
 
 // desktop price table for the current size; click a cell to pick colour and clarity
@@ -124,6 +128,8 @@ function swipe(el,every,read,move){let from=null,last;
 for(const id of ['pc',...TARGETS])swipe($(id),12,()=>exact?.key==stoneKey()?exact.pct:pctValue(),
  (v,n)=>{pctShow(Math.max(-100,+(v+n*.5).toFixed(2)));exact=null});
 swipe($('ct'),8,()=>+$('ct').value||1,(v,n)=>{$('ct').value=Math.max(.01,v+n*.01).toFixed(2)});
+// each tap moves to the next: 0, 1, 2, 3 and back to 0
+$('less').onclick=e=>{e.preventDefault();less=(less+1)%4;calc();flash()};
 // every visit starts at -50.00; tapping the box selects it so typing replaces it
 pctShow(DEF);$('pc').onfocus=()=>setTimeout(()=>$('pc').select());$('pc').onchange=()=>{pctShow(pctValue());calc()};
 for(const id of TARGETS){const el=$(id);
@@ -141,7 +147,7 @@ $('rap').addEventListener('input',e=>{if(TARGETS.includes(e.target.id)||e.target
 $('qshare').onclick=async()=>{const ct=+$('ct').value,rap=listPrice();if(!(ct>0&&rap))return;
  const pct=exact?.key==stoneKey()?exact.pct:pctValue(),fx=+$('fx').value,per=rap*(1+pct/100);if(!(per>=0))return;
  const text=[`${SHAPE[$('sh').value]} ${ct.toFixed(2)} ct ${$('co').value} ${$('cl').value}`,$('qpct').checked?`${pctText(pct)} to list`:'',
-  `Price/ct: ${usd(per)}`,`Total: ${usd(per*ct)}`,fx?`INR: ${inr(per*ct*fx)}`:''].filter(Boolean).join('\n');
+  `Price/ct: ${usd(per)}`,less?`Less: ${less}%`:'',`Total: ${usd(per*ct*(1-less/100))}`,fx?`INR: ${inr(per*ct*(1-less/100)*fx)}`:''].filter(Boolean).join('\n');
  if(navigator.share){try{await navigator.share({text});return}catch(e){if(e.name=='AbortError')return}}
  window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener')};
 $('fxget').onclick=e=>{e.preventDefault();fxFetch(true)};
