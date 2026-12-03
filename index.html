@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="color-scheme" content="light dark"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="BatKit">
 <link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json"><title>BatKit</title>
 <style>
@@ -39,9 +39,11 @@ body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 #rmenu{width:44px;min-height:44px;margin:0;padding:0;flex:none;font-size:20px;color:var(--a)}
 #ractions:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#ractions>*{margin:0;padding:12px;font-size:15px;border:1px solid var(--ln);border-radius:14px;background:var(--card);color:var(--tx);text-align:center}
 #rout{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;text-align:center}#rout>div{background:var(--card);border-radius:14px;padding:10px}#rout small{display:block;color:var(--mu)}#rout b{font-size:20px}#rout:not(:has(div)){display:block}
-.wheels{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;text-align:center}.wheels small{color:var(--mu)}
-.wheel{height:120px;overflow-y:scroll;scroll-snap-type:y mandatory;background:var(--card);border-radius:14px;padding:40px 4px;scrollbar-width:none;overscroll-behavior:contain;position:relative}
-.wheel::-webkit-scrollbar{display:none}.wheel div{height:40px;line-height:40px;scroll-snap-align:center;color:var(--mu);border-radius:10px;font-size:15px}.wheel div.on{background:var(--soft);color:var(--tx);font-weight:700}
+.picks small{display:block;color:var(--mu);margin:10px 0 4px;font-size:14px}
+.chips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}#w-sh{grid-template-columns:repeat(3,minmax(0,1fr))}#w-cl{grid-template-columns:repeat(4,minmax(0,1fr))}
+.chips button{margin:0;padding:0;min-height:44px;border-radius:12px;font-size:15px}.chips button.on{background:var(--a);color:#fff;border-color:var(--a);font-weight:700}
+.step{display:flex;gap:4px;align-items:center}.step button{width:40px;flex:none;padding:0;font-size:22px;color:var(--a)}.step input{min-width:0;text-align:center;padding-left:4px;padding-right:4px}
+.two>*{min-width:0}
 html{background:var(--bg)}
 button,.pick{transition:transform .08s,background-color .15s;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 input:focus,select:focus{outline:2px solid var(--a);outline-offset:-1px}
@@ -50,7 +52,12 @@ input:focus,select:focus{outline:2px solid var(--a);outline-offset:-1px}
 body{position:relative}#tabs{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 body.drag{outline:3px dashed var(--a);outline-offset:-8px}
 @media(max-width:899px){
-h1{font-size:26px}#home .pick{padding:16px 12px}
+body{padding-top:calc(8px + env(safe-area-inset-top))}h1{display:none}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}header #off{margin:0;font-size:12px}header #hard{margin:0;flex:none;font-size:13px;min-height:36px;padding:6px 10px}
+#rap:not([hidden]){display:flex;flex-direction:column}#rmain{display:flex;flex-direction:column}
+#rside{order:-1;position:sticky;top:0;z-index:3;background:var(--bg);padding:calc(6px + env(safe-area-inset-top)) 0 6px}
+#rout{margin:0;gap:6px}#rout>div{padding:6px}#rout b{font-size:18px}#rout:not(:has(div)){background:var(--card);border-radius:14px;padding:14px;color:var(--mu);font-size:14px}
+.rbar{order:1;margin-top:16px}#ractions,#runlock,#rlock{order:2}#home .pick{padding:16px 12px}
 #home>.grid{grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
 #home .card{min-height:104px;padding:10px 6px;align-items:center;justify-content:center;text-align:center}
 #home .card i{width:38px;height:38px}#home .card b{font-size:13px;line-height:1.25}#home .card small{display:none}
@@ -82,7 +89,7 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
 @media(min-width:900px){
  body{max-width:none;margin:0;padding:28px 40px 48px 272px}
  header{position:fixed;left:24px;top:24px;width:192px;z-index:2}
- #tabs{top:0;bottom:0;right:auto;width:232px;margin:0;flex-direction:column;justify-content:flex-start;padding:112px 16px 16px;background:var(--card);border:0;border-right:1px solid var(--ln);-webkit-backdrop-filter:none;backdrop-filter:none;z-index:1}
+ #tabs{top:0;bottom:0;right:auto;width:232px;margin:0;flex-direction:column;justify-content:flex-start;padding:170px 16px 16px;background:var(--card);border:0;border-right:1px solid var(--ln);-webkit-backdrop-filter:none;backdrop-filter:none;z-index:1}
  #tabs button{text-align:left;border-color:transparent}
  #files,#rap,#update{max-width:1180px}
  #search{display:block;max-width:360px;margin:0 0 16px}
@@ -91,7 +98,7 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
  #tool{max-width:760px;margin:0 auto}#pages{grid-template-columns:repeat(4,1fr)}
  button,.pick,.row label,summary{cursor:pointer}.card:hover,.pick:hover{border-color:var(--a)}
  #rap:not([hidden]){display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:0 32px;align-items:start}
- .wheels{display:none}.dsel{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+ .picks{display:none}.dsel{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
  #rgridbox{display:block;grid-column:2}
  #rmain{grid-row:1/span 2}#rap:not([hidden]){grid-template-rows:auto 1fr}
  #rout{grid-template-columns:repeat(4,1fr);margin-top:0}#rout b{font-size:24px}
