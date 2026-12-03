@@ -186,8 +186,6 @@ $('run').onclick=async()=>{reset();failed=[];lockedFile=null;if(!files.length)re
  $('run').disabled=$('back').disabled=true;$('msg').textContent='Working…';
  try{await need();let res=autoName(await cur.run());const total=a=>a.reduce((n,f)=>n+f.size,0);
   $('msg').textContent=failed.length?`Done: ${res.length} file(s). Skipped ${failed.length}: ${failed.map(x=>x.name+' ('+x.why+')').join('; ')}`:`Done: ${res.length} file(s), ${kb(total(files))} → ${kb(total(res))}`;
-  if(res.length>10){const z=new JSZip;res.forEach((f,i)=>z.file(z.files[f.name]?i+'-'+f.name:f.name,f));
-   res=[named(await z.generateAsync({type:'blob',mimeType:'application/zip'}),'files_'+today('-')+'.zip')]}
   out=res;showDone();used()}catch(e){$('msg').textContent=e.message||'Failed'}
  offerUnlock();
  $('run').disabled=$('back').disabled=false};
@@ -198,7 +196,11 @@ let made=[];
 $('newname').oninput=()=>{const n=$('newname').value.replace(/[\\/:*?"<>|]/g,'-').trim();
  out=made.map((f,i)=>n?named(f,n+(made.length>1?'-'+(i+1):'')+(f.name.match(/\.[^.]+$/)?.[0]||'')):f)};
 function showDone(){made=out;$('newname').value='';$('newname').placeholder='Rename: '+base(out[0])+(out.length>1?' (and others)':'');$('done').hidden=false;$('share').hidden=!navigator.canShare?.({files:out});$('print').hidden=!out.some(printable)}
-$('save').onclick=()=>{for(const f of out){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}};
+// every file is saved on its own; the short gap stops browsers dropping some of a large batch
+$('save').onclick=async()=>{const files=out,b=$('save');b.disabled=true;
+ for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();
+  if(files.length>1)await new Promise(ok=>setTimeout(ok,300))}
+ b.disabled=false};
 $('share').onclick=async()=>{try{await navigator.share({files:out})}catch(e){if(e.name!='AbortError')$('msg').textContent='Could not share. Use Save instead.'}};
 // every page is drawn as a picture so phones and laptops print all of them
 $('print').onclick=async()=>{const area=$('printarea'),files=out,b=$('print');b.disabled=true;area.replaceChildren();
@@ -223,7 +225,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
  const ok=got.filter(fits);if(ok.length){files=cur.one?ok.slice(0,1):files.concat(ok);reset();list();thumbs()}
  if(ok.length<got.length)$('msg').textContent='Some files are the wrong type for this tool.'});
 // self-update: look for a new version on open, on return to the app and hourly; reload only when nothing would be lost
-const VERSION='v40';
+const VERSION='v41';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
