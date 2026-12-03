@@ -91,6 +91,8 @@ const inr=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:0});
 const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
 const field=(id,label,ph,mode='decimal')=>`<label>${label}<input id="${id}" inputmode="${mode}" placeholder="${ph}" autocomplete="off"></label>`;
 $('rap').innerHTML=`<div id="rmain"><div class="rbar"><div id="rinfo"></div><button id="rmenu" aria-label="Import or export price list">⇅</button></div><div id="ractions" hidden><label class="pick">Import PDF / Excel<input type="file" id="rf" accept="application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><button id="rexport">Export list</button></div>
+<form id="runlock" class="lockbox" hidden><b id="rltitle"></b><input id="rlpw" type="password" placeholder="Password" autocomplete="current-password"><button class="go">Unlock prices</button><p id="rlmsg"></p></form>
+<details id="rlock"><summary>Make locked copy for other devices</summary><p>Use a long password, such as five random words. Anyone can download the locked file and keep guessing.</p><input id="rp1" type="password" placeholder="New password (16+ characters)" autocomplete="new-password"><input id="rp2" type="password" placeholder="Type it again" autocomplete="new-password"><button id="rmake">Make locked copy</button><p id="rpmsg"></p></details>
 <label>Carat<input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"></label>
 <div class="wheels">${[['sh','Shape'],['co','Colour'],['cl','Clarity'],['wp','%Rap']].map(([i,t])=>`<div><small>${t}</small><div class="wheel" id="w-${i}"></div></div>`).join('')}</div>
 <div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option><option value="C">Parcel</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
@@ -212,7 +214,7 @@ for(const id of ['sh','co','cl','wp']){const w=$('w-'+id),sel=$(id);let timer;
 // typing a percent moves the wheel too
 function syncPct(){const v=+$('sg').value*(+$('pc').value||0);$('wp').value=Math.round(v*2)/2;if($('wp').selectedIndex<0)$('wp').value=0;wheels.wp()}
 $('pc').addEventListener('input',syncPct);$('sg').addEventListener('input',syncPct);
-$('rap').addEventListener('input',e=>{if(['rf','rrestore','rv','rt'].includes(e.target.id))return;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
+$('rap').addEventListener('input',e=>{if(['rf','rrestore','rv','rt','rlpw','rp1','rp2'].includes(e.target.id))return;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
 $('fxget').onclick=()=>fxFetch(true);$('rsolve').onclick=solve;
 $('rf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;info('Reading…');
  try{const next=await parse(f);list=next;const ok=set('rap',next);await keep(f);info(ok?'':'Loaded, but this device could not store it.');$('ractions').hidden=true;calc()}
@@ -229,7 +231,38 @@ $('rexport').onclick=async()=>{if(!mine)await loadMine();if(!mine)return info('I
  const a=document.createElement('a');a.href=URL.createObjectURL(mine);a.download=mine.name;a.click()};
 info();calc();draw();fxInfo();
 window.rapPrice=price;
+
+// locked copy: the price list encrypted with a password (PBKDF2 + AES-GCM). Only this file is ever meant to be uploaded.
+const LOCKED='rap-locked.json',ROUNDS=1e6;
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function lockKey(password,salt){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(password.normalize()),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:ROUNDS},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+$('rmake').onclick=async()=>{const p=$('rp1').value,say=m=>$('rpmsg').textContent=m;
+ if(!list)return say('Import your Excel file first.');
+ if(p.length<16)return say('Use at least 16 characters.');
+ if(p!==$('rp2').value)return say('The two passwords do not match.');
+ say('Locking…');
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const data=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await lockKey(p,salt),new TextEncoder().encode(JSON.stringify(list))));
+ const file=new File([JSON.stringify({batkit:'rap-locked',salt:b64(salt),iv:b64(iv),data:b64(data)})],LOCKED,{type:'application/json'});
+ set('rapLockId',b64(iv));$('rp1').value=$('rp2').value='';$('runlock').hidden=true;
+ say('Locked copy ready. Upload rap-locked.json to GitHub. ');
+ $('rpmsg').append(btn('Save the file',async()=>{if(navigator.maxTouchPoints>1&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name=='AbortError')return}}download(file)}))};
+let locked=null;
+// offer to unlock when the site holds a copy this device has not opened yet
+async function lookLocked(){try{const r=await fetch(LOCKED,{cache:'no-store'});if(!r.ok)return;const j=await r.json();
+  if(j.batkit!='rap-locked')return;locked=j;const fresh=!list||get('rapLockId','')!=j.iv;
+  $('runlock').hidden=!fresh;$('rltitle').textContent=list?'A different price list is on the site':'Price list is on the site, locked'}catch(e){}}
+$('runlock').onsubmit=async e=>{e.preventDefault();const say=m=>$('rlmsg').textContent=m;if(!locked||!$('rlpw').value)return;say('Unlocking…');
+ try{const key=await lockKey($('rlpw').value,unb64(locked.salt));
+  const next=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(locked.iv)},key,unb64(locked.data))));
+  if(!next.blocks?.length)throw 0;
+  list=next;const ok=set('rap',next);set('rapLockId',locked.iv);$('rlpw').value='';say('');$('runlock').hidden=true;
+  info(ok?'':'Loaded, but this device could not store it.');calc()}
+ catch(err){say('Wrong password, or the file is damaged.')}};
+lookLocked();
 for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{const rap=b.dataset.tab=='rap';
- $('rap').hidden=!rap;$('files').hidden=rap;for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);set('tab',b.dataset.tab);if(rap){for(const k of ['sh','co','cl'])wheels[k]();syncPct();info();fxInfo();fxFetch()}};
+ $('rap').hidden=!rap;$('files').hidden=rap;for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);set('tab',b.dataset.tab);if(rap){for(const k of ['sh','co','cl'])wheels[k]();syncPct();info();fxInfo();fxFetch();lookLocked()}};
 if(get('tab')=='rap')document.querySelector('#tabs [data-tab=rap]').click();
 })();
