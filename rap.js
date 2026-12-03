@@ -51,7 +51,7 @@ function parcelBlocks(rows){
 async function parse(file){
  await need();
  if(/\.xlsx$/i.test(file.name))return parseXlsx(file);
- const doc=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,blocks=[];let date='';
+ const doc=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise,blocks=[];let date='';
  for(let n=1;n<=doc.numPages;n++){
   const items=(await (await doc.getPage(n)).getTextContent()).items.filter(i=>i.str.trim());
   const all=items.map(i=>i.str).join(' ');
@@ -89,37 +89,118 @@ function price(shape,ct,colour,clarity){
 const usd=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2});
 const inr=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:0});
 const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
-$('rap').innerHTML=`<div><div class="rbar"><div id="rinfo"></div><button id="rmenu" aria-label="Import or export price list">⇅</button></div><div id="ractions" hidden><label class="pick">Import PDF / Excel<input type="file" id="rf" accept="application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><button id="rexport">Export list</button></div>
-<label>Carat<input id="ct" inputmode="decimal" placeholder="1.00"></label>
+const field=(id,label,ph,mode='decimal')=>`<label>${label}<input id="${id}" inputmode="${mode}" placeholder="${ph}" autocomplete="off"></label>`;
+$('rap').innerHTML=`<div id="rmain"><div class="rbar"><div id="rinfo"></div><button id="rmenu" aria-label="Import or export price list">⇅</button></div><div id="ractions" hidden><label class="pick">Import PDF / Excel<input type="file" id="rf" accept="application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><button id="rexport">Export list</button></div>
+<label>Carat<input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"></label>
 <div class="wheels">${[['sh','Shape'],['co','Colour'],['cl','Clarity'],['wp','%Rap']].map(([i,t])=>`<div><small>${t}</small><div class="wheel" id="w-${i}"></div></div>`).join('')}</div>
-<select id="sh" hidden><option value="R">Round</option><option value="P">Fancy</option><option value="C">Parcel</option></select><select id="co" hidden>${opts(COL)}</select><select id="cl" hidden>${opts(CLA)}</select>
+<div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option><option value="C">Parcel</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
 <select id="wp" hidden></select>
-<div class="two"><label>Type<select id="sg"><option value="-1">Discount</option><option value="1">Premium</option></select></label><label>Percent (type)<input id="pc" inputmode="decimal" placeholder="0"></label>
-<label>₹ per US$<input id="fx" inputmode="decimal" placeholder="Today's rate"></label><label>Rap/ct override<input id="ov" inputmode="decimal" placeholder="Optional"></label></div>
-</div><div id="rside"><div id="rout"></div><button class="go" id="rsave">Save to list</button><div id="rlist"></div></div>`;
+<div class="two"><label>Type<select id="sg"><option value="-1">Discount</option><option value="1">Premium</option></select></label>${field('pc','Percent (type)','0')}
+${field('fx','₹ per US$',"Today's rate")}${field('ov','Rap/ct override','Optional')}</div>
+<div class="fxrow"><span id="fxinfo"></span><button id="fxget">Get latest</button></div>
+<div class="two">${field('ref','Stone no.','Optional','text')}${field('party','Party (never quoted)','Optional','text')}</div>
+<details><summary>Work back from a target price</summary><div class="two"><label>Target is<select id="rv"><option value="ct">US$ per ct</option><option value="usd">Total US$</option><option value="inr">Total ₹</option></select></label>${field('rt','Target amount','')}</div><button id="rsolve">Set the percent</button><p id="rvmsg"></p></details>
+</div><div id="rside"><div id="rout"></div><button class="go" id="rsave">Save to list</button><div id="rtotal"></div><div id="rlist"></div><div class="row" id="rshare"></div></div>
+<div id="rgridbox"><h4 id="rgtitle"></h4><table id="rgrid"></table></div>`;
 
-function info(msg){$('rinfo').textContent=msg||(list?`Price list dated ${list.date||'(date not found)'}`:'No price list yet. Tap ⇅ to import your PDF or Excel.')}
+// Rap lists come out weekly, so anything over 7 days old is flagged
+function listDate(text){if(!text)return null;const m=text.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);
+ if(!m){const d=new Date(text);return isNaN(d)?null:d}
+ const [,a,b,y]=m,now=Date.now();
+ // day/month first; fall back to month/day when only that gives a real, past Friday
+ const c=[[+a,+b],[+b,+a]].filter(([d,mo])=>mo<=12&&d<=31).map(([d,mo])=>new Date(+y,mo-1,d));
+ return c.find(d=>d<=now&&d.getDay()==5)||c.find(d=>d<=now)||c[0]||null}
+function age(d){const a=new Date(d),b=new Date;a.setHours(0,0,0,0);b.setHours(0,0,0,0);return Math.round((b-a)/864e5)}
+const dmy=d=>new Date(d).toLocaleDateString('en-GB');
+function info(msg){const el=$('rinfo'),d=list&&listDate(list.date),days=d?age(d):null,old=!msg&&days>7;
+ el.classList.toggle('warn',old);
+ el.textContent=msg||(list?`Price list dated ${list.date||'(date not found)'}${old?` · ${days} days old, import the new list`:''}`:'No price list yet. Tap ⇅ to import your PDF or Excel.')}
+
+// exchange rate: daily mid-market rate; a rate you type yourself is never overwritten automatically
+let fxMeta=get('rapFx',{});
+function fxInfo(note){const el=$('fxinfo');let t='';
+ if(note)t=note;else if(fxMeta.at){const days=age(fxMeta.at);t=`${fxMeta.auto?'Market rate':'Typed'} ${dmy(fxMeta.at)}${days>1?` · ${days} days old`:''}`}
+ else t=$('fx').value?'Date of this rate unknown':'';
+ el.classList.toggle('warn',!note&&!!fxMeta.at&&age(fxMeta.at)>1);el.textContent=t+' ';
+ if(fxMeta.auto){const a=document.createElement('a');a.href='https://www.exchangerate-api.com';a.target='_blank';a.rel='noopener';a.textContent='Rates by ExchangeRate-API';el.append(a)}}
+async function fxFetch(force){
+ if(!force&&$('fx').value&&(!fxMeta.auto||Date.now()-fxMeta.checked<216e5))return;
+ if(force)fxInfo('Getting the rate…');
+ try{const j=await (await fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store'})).json(),v=j.rates?.INR;
+  if(j.result!='success'||!(v>0))throw 0;
+  if(!force&&document.activeElement==$('fx'))return;
+  $('fx').value=v.toFixed(2);fxMeta={auto:true,at:j.time_last_update_unix*1000,checked:Date.now()};set('rapFx',fxMeta);calc();fxInfo()}
+ catch(e){if(force)fxInfo('Could not get the rate. Check your internet.')}}
+
+const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','sg','pc','fx','ct','ov','ref','party'];
+const pctText=p=>`${p<0?'-':'+'}${+Math.abs(p).toFixed(2)}%`;
 function calc(){
- set('rapForm',Object.fromEntries(['sh','co','cl','sg','pc','fx'].map(i=>[i,$(i).value])));
+ set('rapForm',Object.fromEntries(KEEP.map(i=>[i,$(i).value])));
  const ct=+$('ct').value,pct=+$('pc').value||0,fx=+$('fx').value||0,ov=+$('ov').value;
- result=null;$('rsave').disabled=true;
+ result=null;$('rsave').disabled=true;grid();
  const rap=ov>0?ov:ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null;
  if(!(ct>0)){$('rout').textContent='Enter the carat.';return}
- if(!rap){$('rout').textContent=list?'No list price for this size. Use the override.':'Tap ⇅ to import the Rap list, or type an override.';return}
- const per=rap*(1+ +$('sg').value*pct/100);if(!(per>=0)){$('rout').textContent='Check the percent.';return}
+ if(!rap){$('rout').textContent=list?'No list price for this stone. Use the override.':'Tap ⇅ to import the Rap list, or type an override.';return}
+ const signed=+$('sg').value*pct,per=rap*(1+signed/100);if(!(per>=0)){$('rout').textContent='Check the percent.';return}
  const total=per*ct;
  $('rout').innerHTML=`<div><small>Rap/ct</small><b>${usd(rap)}</b></div><div><small>Price/ct</small><b>${usd(per)}</b></div><div><small>Total</small><b>${usd(total)}</b></div><div><small>INR</small><b>${fx?inr(total*fx):'Add rate'}</b></div>`;
- result=`${ct} ct ${{R:'Round',P:'Fancy',C:'Parcel'}[$('sh').value]} ${$('co').value} ${$('cl').value} | Rap ${usd(rap)} ${+$('sg').value<0?'-':'+'}${pct}% | ${usd(per)}/ct | ${usd(total)}${fx?' | '+inr(total*fx):''}`;
+ result={sh:$('sh').value,ct,co:$('co').value,cl:$('cl').value,rap,pct:signed,per,total,fx};
  $('rsave').disabled=false}
+
+// desktop price table for the current size; click a cell to pick colour and clarity
+function grid(){const ct=+$('ct').value,sh=$('sh').value,table=$('rgrid');table.innerHTML='';
+ const any=list&&ct>0&&COL.some(c=>CLA.some(k=>price(sh,ct,c,k)!=null));
+ $('rgtitle').textContent=any?`${SHAPE[sh]} ${ct} ct · list US$ per ct`:'';
+ if(!any)return;
+ table.insertRow().innerHTML='<th></th>'+CLA.map(k=>`<th>${k}</th>`).join('');
+ for(const c of COL){const tr=table.insertRow();tr.innerHTML=`<th>${c}</th>`;
+  for(const k of CLA){const td=tr.insertCell(),v=price(sh,ct,c,k);td.textContent=v==null?'–':v.toLocaleString('en-US');
+   if(c==$('co').value&&k==$('cl').value)td.className='on';
+   td.onclick=()=>{$('co').value=c;$('cl').value=k;calc()}}}}
+
+function solve(){const ct=+$('ct').value,ov=+$('ov').value,fx=+$('fx').value,t=+$('rt').value,mode=$('rv').value,say=m=>$('rvmsg').textContent=m;
+ const rap=ov>0?ov:ct>0?price($('sh').value,ct,$('co').value,$('cl').value):null;
+ if(!rap)return say('Enter a stone with a list price first.');
+ if(!(t>0))return say('Type the target amount.');
+ if(mode=='inr'&&!(fx>0))return say('Add the ₹ rate first.');
+ const per=mode=='ct'?t:mode=='usd'?t/ct:t/fx/ct,p=(per/rap-1)*100;
+ $('sg').value=p>0?'1':'-1';$('pc').value=+Math.abs(p).toFixed(2);syncPct();calc();say(`${pctText(p)} to Rap`)}
+
+const line=s=>`${s.ct} ct ${SHAPE[s.sh]} ${s.co} ${s.cl}`;
+const full=s=>typeof s=='string'?s:`${[s.ref,s.party].filter(Boolean).join(' · ')}${s.ref||s.party?' | ':''}${line(s)} | Rap ${usd(s.rap)} ${pctText(s.pct)} | ${usd(s.per)}/ct | ${usd(s.total)}${s.fx?' | '+inr(s.total*s.fx):''}`;
+// buyer quote: no Rap, no discount, no party name
+const quote=s=>`${s.ref?s.ref+': ':''}${line(s)}\n${usd(s.per)}/ct · Total ${usd(s.total)}${s.fx?' · '+inr(s.total*s.fx):''}`;
+function parcel(){const all=saved.filter(s=>typeof s!='string');if(!all.length)return null;
+ const sum=f=>all.reduce((n,s)=>n+f(s),0),ct=sum(s=>s.ct),total=sum(s=>s.total),rap=sum(s=>s.rap*s.ct);
+ return {n:all.length,ct,total,avg:(total/rap-1)*100,inr:all.every(s=>s.fx)?sum(s=>s.total*s.fx):0}}
+async function send(text,button){try{if(navigator.share&&navigator.maxTouchPoints>1)await navigator.share({text});else{await navigator.clipboard.writeText(text);button.textContent='Copied'}}catch(e){}}
+const btn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn(b);return b};
+function download(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click()}
+const valid=s=>typeof s=='string'||(s&&['ct','rap','pct','per','total','fx'].every(k=>Number.isFinite(s[k]))&&SHAPE[s.sh]&&COL.includes(s.co)&&CLA.includes(s.cl));
 function draw(){const box=$('rlist');box.innerHTML='';
- saved.forEach((s,i)=>{const li=document.createElement('li'),t=document.createElement('span'),x=document.createElement('button');t.textContent=s;x.textContent='✕';
-  x.onclick=()=>{saved.splice(i,1);set('rapSaved',saved);draw()};li.append(t,x);box.append(li)});
- if(saved.length){const b=document.createElement('button');b.textContent='Share list';b.onclick=async()=>{const text=saved.join('\n');
-  try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);b.textContent='Copied'}}catch(e){}};box.append(b)}}
+ saved.forEach((s,i)=>{const li=document.createElement('li'),t=document.createElement('span');
+  if(typeof s=='string')t.textContent=s;else{const head=document.createElement('b'),sub=document.createElement('small');
+   head.textContent=[s.ref,line(s),s.party].filter(Boolean).join(' · ');sub.textContent=`${pctText(s.pct)} · ${usd(s.per)}/ct · ${usd(s.total)}${s.fx?' · '+inr(s.total*s.fx):''}`;t.append(head,sub)}
+  li.append(t,btn('✕',()=>{saved.splice(i,1);set('rapSaved',saved);draw()}));box.append(li)});
+ const p=parcel(),old=saved.length-(p?p.n:0);
+ $('rtotal').textContent=p?`Parcel: ${p.n} stone(s) · ${+p.ct.toFixed(2)} ct · ${usd(Math.round(p.total*100)/100)}${p.inr?' · '+inr(p.inr):''} · average ${pctText(p.avg)}${old?` · ${old} older entry(ies) not counted`:''}`:'';
+ const row=$('rshare');row.innerHTML='';
+ if(saved.length)row.append(btn('Share list',b=>send(saved.map(full).join('\n')+(p?'\n'+$('rtotal').textContent:''),b)));
+ if(p){const text=()=>{const q=saved.filter(s=>typeof s!='string').map(quote).join('\n\n');return p.n>1?`${q}\n\nTotal ${+p.ct.toFixed(2)} ct · ${usd(Math.round(p.total*100)/100)}${p.inr?' · '+inr(p.inr):''}`:q};
+  row.append(btn('Copy buyer quote',async b=>{try{await navigator.clipboard.writeText(text());b.textContent='Copied'}catch(e){}}),
+   btn('WhatsApp quote',()=>open('https://wa.me/?text='+encodeURIComponent(text()),'_blank','noopener')))}
+ if(saved.length)row.append(btn('Back up',async()=>{const f=new File([JSON.stringify({batkit:'stones',saved})],`batkit-stones_${dmy(Date.now()).replaceAll('/','-')}.json`,{type:'application/json'});
+   if(navigator.maxTouchPoints>1&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name=='AbortError')return}}download(f)}));
+ const restore=document.createElement('label'),input=document.createElement('input');restore.textContent='Restore backup';input.type='file';input.accept='.json,application/json';input.id='rrestore';
+ input.onchange=async()=>{const f=input.files[0];if(!f)return;
+  try{const j=JSON.parse(await f.text());if(j.batkit!='stones'||!Array.isArray(j.saved)||!j.saved.every(valid))throw 0;
+   const have=new Set(saved.map(s=>JSON.stringify(s)));saved=saved.concat(j.saved.filter(s=>!have.has(JSON.stringify(s))));set('rapSaved',saved);draw()}
+  catch(e){restore.firstChild.textContent='Not a BatKit backup'}};
+ restore.append(input);row.append(restore)}
 
 // %Rap wheel runs from +20 to -80 in half-point steps
 for(let v=20;v>=-80;v-=.5)$('wp').add(new Option((v>0?'+':'')+v,v));$('wp').value=0;
-Object.entries(get('rapForm',{})).forEach(([k,v])=>$(k).value=v);
+Object.entries(get('rapForm',{})).forEach(([k,v])=>{if(KEEP.includes(k))$(k).value=v});
 const H=40,wheels={};
 for(const id of ['sh','co','cl','wp']){const w=$('w-'+id),sel=$(id);let timer;
  [...sel.options].forEach((o,i)=>{const d=document.createElement('div');d.textContent=o.text;d.onclick=()=>w.scrollTo({top:i*H,behavior:'smooth'});w.append(d)});
@@ -131,11 +212,12 @@ for(const id of ['sh','co','cl','wp']){const w=$('w-'+id),sel=$(id);let timer;
 // typing a percent moves the wheel too
 function syncPct(){const v=+$('sg').value*(+$('pc').value||0);$('wp').value=Math.round(v*2)/2;if($('wp').selectedIndex<0)$('wp').value=0;wheels.wp()}
 $('pc').addEventListener('input',syncPct);$('sg').addEventListener('input',syncPct);
-$('rap').addEventListener('input',e=>{if(e.target.id!='rf')calc()});
+$('rap').addEventListener('input',e=>{if(['rf','rrestore','rv','rt'].includes(e.target.id))return;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
+$('fxget').onclick=()=>fxFetch(true);$('rsolve').onclick=solve;
 $('rf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;info('Reading…');
  try{const next=await parse(f);list=next;const ok=set('rap',next);await keep(f);info(ok?'':'Loaded, but this device could not store it.');$('ractions').hidden=true;calc()}
  catch(err){info(err.name=='PasswordException'?'This PDF is locked. Unlock it first.':err.message)}};
-$('rsave').onclick=()=>{if(result){saved.unshift(result);set('rapSaved',saved);draw()}};
+$('rsave').onclick=()=>{if(result){saved.unshift({...result,ref:$('ref').value.trim(),party:$('party').value.trim()});set('rapSaved',saved);draw();$('ref').value='';calc()}};
 // the imported PDF is kept only on this device, so it can be exported again
 async function keep(f){try{const c=await caches.open('batkit-private');await c.put('my-rap.pdf',/* key kept for older imports */new Response(f,{headers:{'x-name':encodeURIComponent(f.name),'x-type':f.type}}))}catch(e){}}
 let mine=null;
@@ -145,8 +227,9 @@ $('rmenu').onclick=async()=>{$('ractions').hidden=!$('ractions').hidden;await lo
 $('rexport').onclick=async()=>{if(!mine)await loadMine();if(!mine)return info('Import the list once more to enable export.');
  if(navigator.maxTouchPoints>1&&navigator.canShare?.({files:[mine]})){try{await navigator.share({files:[mine]})}catch(e){}return}
  const a=document.createElement('a');a.href=URL.createObjectURL(mine);a.download=mine.name;a.click()};
-info();calc();draw();
+info();calc();draw();fxInfo();
 window.rapPrice=price;
 for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{const rap=b.dataset.tab=='rap';
- $('rap').hidden=!rap;$('files').hidden=rap;for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);if(rap){for(const k of ['sh','co','cl'])wheels[k]();syncPct()}};
+ $('rap').hidden=!rap;$('files').hidden=rap;for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);set('tab',b.dataset.tab);if(rap){for(const k of ['sh','co','cl'])wheels[k]();syncPct();info();fxInfo();fxFetch()}};
+if(get('tab')=='rap')document.querySelector('#tabs [data-tab=rap]').click();
 })();

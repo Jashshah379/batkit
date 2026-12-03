@@ -23,7 +23,7 @@ async function image(file,type,qual,max){const i=await load(file);const k=max?Ma
 const named=(b,n)=>new File([b],n,{type:b.type});
 const pdfFile=async(doc,n)=>named(new Blob([await doc.save()],{type:'application/pdf'}),n);
 const open=async f=>PDFLib.PDFDocument.load(await f.arrayBuffer());
-async function render(file,scale,type,qual,each){const d=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+async function render(file,scale,type,qual,each){const d=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;
  for(let n=1;n<=d.numPages;n++){$('msg').textContent=`Page ${n} of ${d.numPages}…`;
   const p=await d.getPage(n),v=p.getViewport({scale}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
   await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
@@ -91,7 +91,10 @@ const tools={
    const r=await pdfFile(d,base(files[0])+'-small.pdf');
    if(r.size>=files[0].size)throw Error('Already well compressed; keep your original.');return [r]}}
 };
-async function seq(fn){const r=[];for(const [i,f] of files.entries()){$('msg').textContent=`File ${i+1} of ${files.length}…`;r.push(await fn(f))}return r}
+let failed=[];
+async function seq(fn){const r=[];for(const [i,f] of files.entries()){$('msg').textContent=`File ${i+1} of ${files.length}…`;
+  try{r.push(await fn(f))}catch(e){failed.push({name:f.name,why:e.message||'Failed'})}}
+ if(!r.length&&failed.length)throw Error(failed.length>1?`All ${failed.length} files failed. ${failed[0].why}`:failed[0].why);return r}
 
 let pages=[],job=0;
 const isPdf=f=>f.type=='application/pdf'||/\.pdf$/i.test(f.name);
@@ -123,9 +126,9 @@ function drawPages(){const box=$('pages');if(!box)return;box.innerHTML='';
   for(const [t,fn] of [['←',()=>{if(k)[pages[k-1],pages[k]]=[pages[k],pages[k-1]]}],['→',()=>{if(k<pages.length-1)[pages[k+1],pages[k]]=[pages[k],pages[k+1]]}],['⟳',()=>p.turn=(p.turn+90)%360],['✕',()=>pages.splice(k,1)]]){
    const b=document.createElement('button');b.textContent=t;b.onclick=()=>{fn();reset();drawPages()};row.append(b)}
   card.append(row);box.append(card)})}
-async function thumbs(){const mine=++job;pages=[];drawPages();if(!$('pages')||!files[0])return;
+async function thumbs(){const mine=++job;pages=[];drawPages();$('run').disabled=false;if(cur.preview)return cur.preview(mine);if(!$('pages')||!files[0])return;
  $('run').disabled=true;$('msg').textContent='Loading pages…';
- try{await need();const d=await pdfjsLib.getDocument({data:await files[0].arrayBuffer()}).promise,res=[];
+ try{await need();const d=await pdfjsLib.getDocument({data:await files[0].arrayBuffer(),isEvalSupported:false}).promise,res=[];
   for(let n=1;n<=d.numPages&&mine==job;n++){const p=await d.getPage(n),v=p.getViewport({scale:160/p.getViewport({scale:1}).width}),c=document.createElement('canvas');
    c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;res.push({i:n-1,turn:0,src:c.toDataURL('image/jpeg',.7)})}
   if(mine==job){pages=res;drawPages();$('msg').textContent=''}await d.destroy()}
@@ -155,7 +158,7 @@ function renderHome(){const u=store.get('uses'),fav=store.get('fav'),names=Objec
   star.className='star';star.textContent=fav[name]?'★':'☆';star.setAttribute('aria-label','Pin '+name);
   star.onclick=()=>{fav[name]=!fav[name];store.set('fav',fav);renderHome()};wrap.append(b,star);grid.append(wrap)}
  $('any').onchange=e=>suggest([...e.target.files])}
-async function locked(f){try{const d=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;await d.destroy();return false}
+async function locked(f){try{const d=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;await d.destroy();return false}
  catch(e){if(e.name=='PasswordException')return true;throw e}}
 async function suggest(picked){const hint=$('hint');if(!picked.length)return;hint.textContent='Checking…';
  let names=[],note='';
@@ -163,8 +166,8 @@ async function suggest(picked){const hint=$('hint');if(!picked.length)return;hin
   if(pdfs.length&&pdfs.length<picked.length)note='Pick only PDFs or only images.';
   else if(pdfs.length){let n=0;for(const f of pdfs)if(await locked(f))n++;
    if(n){names=['Unlock PDF'];note=n+' locked PDF(s). Unlock first.'}
-   else names=pdfs.length>1?['Merge PDFs','Watermark','KYC copy']:['Organise pages','Split PDF','Compress PDF','Watermark','KYC copy','PDF to images']}
-  else names=['Under 200 KB','Compress images','Convert images','Images to PDF','Watermark','KYC copy']}
+   else names=pdfs.length>1?['Merge PDFs','Watermark','KYC copy']:['Organise pages','Split PDF','Compress PDF','Sign or stamp','Page numbers','Watermark','KYC copy','PDF to images']}
+  else names=['Under 200 KB','Compress images','Convert images','Images to PDF','Scan to PDF','Watermark','KYC copy']}
  catch(e){note='Could not read that file.'}
  hint.textContent=note||`${picked.length} file(s). What next?`;
  for(const name of names){const b=document.createElement('button');b.textContent=info[name][0]+' '+name;
@@ -173,10 +176,10 @@ renderHome();
 $('back').onclick=()=>{renderHome();$('tool').hidden=true;$('home').hidden=false};
 $('file').onchange=e=>{files=cur.one?[...e.target.files]:files.concat([...e.target.files]);e.target.value='';reset();list();thumbs()};
 $('opts').onchange=reset;
-$('run').onclick=async()=>{reset();if(!files.length)return $('msg').textContent='Choose a file first.';
+$('run').onclick=async()=>{reset();failed=[];if(!files.length)return $('msg').textContent='Choose a file first.';
  $('run').disabled=$('back').disabled=true;$('msg').textContent='Working…';
  try{await need();let res=autoName(await cur.run());const total=a=>a.reduce((n,f)=>n+f.size,0);
-  $('msg').textContent=`Done: ${res.length} file(s), ${kb(total(files))} → ${kb(total(res))}`;
+  $('msg').textContent=failed.length?`Done: ${res.length} file(s). Skipped ${failed.length}: ${failed.map(x=>x.name+' ('+x.why+')').join('; ')}`:`Done: ${res.length} file(s), ${kb(total(files))} → ${kb(total(res))}`;
   if(res.length>10){const z=new JSZip;res.forEach((f,i)=>z.file(z.files[f.name]?i+'-'+f.name:f.name,f));
    res=[named(await z.generateAsync({type:'blob',mimeType:'application/zip'}),'files_'+today('-')+'.zip')]}
   out=res;$('save').hidden=false;used()}catch(e){$('msg').textContent=e.message||'Failed'}
@@ -192,5 +195,16 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
  if($('tool').hidden)return suggest(got);
  const ok=got.filter(fits);if(ok.length){files=cur.one?ok.slice(0,1):files.concat(ok);reset();list();thumbs()}
  if(ok.length<got.length)$('msg').textContent='Some files are the wrong type for this tool.'});
-if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>$('off').textContent='Offline setup failed');
- navigator.serviceWorker.ready.then(()=>$('off').textContent='✓ Ready to use offline')}
+// self-update: look for a new version on open, on return to the app and hourly; reload only when nothing would be lost
+const VERSION='v15';
+let stale=false;
+const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
+function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
+if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had){stale=true;applyUpdate()}});
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+  const check=()=>{applyUpdate();if(navigator.onLine)reg.update().catch(()=>{})};check();setInterval(check,36e5);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});addEventListener('online',check)
+ }).catch(()=>$('off').textContent='Offline setup failed');
+ navigator.serviceWorker.ready.then(()=>$('off').textContent='✓ Ready to use offline · '+VERSION)}
+$('update').onclick=()=>location.reload();
