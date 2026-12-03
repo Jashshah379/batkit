@@ -101,13 +101,12 @@ $('rap').innerHTML=`<div id="rmain"><div class="rbar"><div id="rinfo"></div><but
 <div class="picks">${[['sh','Shape'],['co','Colour'],['cl','Clarity']].map(([i,t])=>`<small>${t}</small><div class="chips" id="w-${i}"></div>`).join('')}</div>
 <div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option><option value="C">Parcel</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
 <div class="two"><label class="full">Percent (− discount, + premium)<span class="step"><button type="button" data-step="-0.5" aria-label="Less">−</button><input id="pc" inputmode="decimal" autocomplete="off"><button type="button" data-step="0.5" aria-label="More">+</button><button type="button" id="flip" aria-label="Switch between discount and premium">±</button></span></label>
-${field('fx','₹ per US$',"Today's rate")}${field('ov','Own list price/ct','Optional')}</div>
-<div class="fxrow"><span id="fxinfo"></span><button id="fxget">Get latest</button></div>
+<label>₹ per US$<span class="step"><input id="fx" inputmode="decimal" placeholder="Today's rate" autocomplete="off"><button type="button" id="fxget" aria-label="Refresh rate">⟳</button></span></label>${field('ov','Own list price/ct','Optional')}</div>
+<p id="fxinfo" class="warn" role="status"></p>
 <details><summary>Work back from a target price</summary><div class="two"><label>Target is<select id="rv"><option value="ct">US$ per ct</option><option value="usd">Total US$</option><option value="inr">Total ₹</option></select></label>${field('rt','Target amount','')}</div><button id="rsolve">Set the percent</button><p id="rvmsg"></p></details>
 </div><div id="rside"><div id="rout"></div></div>
 <div id="rgridbox"><h4 id="rgtitle"></h4><table id="rgrid"></table></div>`;
 
-// Price lists come out weekly, so anything over 7 days old is flagged
 function listDate(text){if(!text)return null;const m=text.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);
  if(!m){const d=new Date(text);return isNaN(d)?null:d}
  const [,a,b,y]=m,now=Date.now();
@@ -116,25 +115,26 @@ function listDate(text){if(!text)return null;const m=text.match(/^(\d\d)\/(\d\d)
  return c.find(d=>d<=now&&d.getDay()==5)||c.find(d=>d<=now)||c[0]||null}
 function age(d){const a=new Date(d),b=new Date;a.setHours(0,0,0,0);b.setHours(0,0,0,0);return Math.round((b-a)/864e5)}
 const dmy=d=>new Date(d).toLocaleDateString('en-GB');
-function info(msg){const el=$('rinfo'),d=list&&listDate(list.date),days=d?age(d):null,old=!msg&&days>7;
- el.classList.toggle('warn',old);
- el.textContent=msg||(list?`Price list dated ${list.date||'(date not found)'}${old?` · ${days} days old, import the new list`:''}`:'No price list yet. Tap ⇅ to import your PDF or Excel.')}
+// only messages about importing or exporting are written out
+function info(msg){$('rinfo').textContent=msg||''}
 
 // exchange rate: daily mid-market rate; a rate you type yourself is never overwritten automatically
 let fxMeta=get('rapFx',{});
-function fxInfo(note){const el=$('fxinfo');let t='';
- if(note)t=note;else if(fxMeta.at){const days=age(fxMeta.at);t=`${fxMeta.auto?'Market rate':'Typed'} ${dmy(fxMeta.at)}${days>1?` · ${days} days old`:''}`}
- else t=$('fx').value?'Date of this rate unknown':'';
- el.classList.toggle('warn',!note&&!!fxMeta.at&&age(fxMeta.at)>1);el.textContent=t+' ';
- if(fxMeta.auto){const a=document.createElement('a');a.href='https://www.exchangerate-api.com';a.target='_blank';a.rel='noopener';a.textContent='Rates by ExchangeRate-API';el.append(a)}}
+// only problems are written out; the refresh button turns red when the rate is more than 3 days old
+function fxInfo(note){$('fxinfo').textContent=note||'';
+ $('fxget').classList.toggle('warn',!!fxMeta.at&&age(fxMeta.at)>3)}
 async function fxFetch(force){
  if(!force&&$('fx').value&&(!fxMeta.auto||Date.now()-fxMeta.checked<216e5))return;
- if(force)fxInfo('Getting the rate…');
- try{const j=await (await fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store'})).json(),v=j.rates?.INR;
-  if(j.result!='success'||!(v>0))throw 0;
+ if(force){fxInfo();$('fxget').disabled=true}
+ try{let j;
+  // free public-domain daily rates; the second address is the publisher's own backup
+  for(const u of ['https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json','https://latest.currency-api.pages.dev/v1/currencies/usd.min.json'])
+   try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)continue;j=await r.json();if(j.usd?.inr>0)break}catch(e){}
+  const v=j?.usd?.inr;if(!(v>0))throw 0;
   if(!force&&document.activeElement==$('fx'))return;
-  $('fx').value=v.toFixed(2);fxMeta={auto:true,at:j.time_last_update_unix*1000,checked:Date.now()};set('rapFx',fxMeta);calc();fxInfo()}
- catch(e){if(force)fxInfo('Could not get the rate. Check your internet.')}}
+  $('fx').value=v.toFixed(2);fxMeta={auto:true,at:Date.parse(j.date)||Date.now(),checked:Date.now()};set('rapFx',fxMeta);calc();fxInfo()}
+ catch(e){if(force)fxInfo('Could not get the rate. Check your internet.')}
+ finally{$('fxget').disabled=false}}
 
 const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','fx','ct','ov'];
 const pctText=p=>`${p<0?'-':'+'}${Math.abs(p).toFixed(2)}%`;
@@ -184,7 +184,7 @@ pctShow(DEF);$('pc').onfocus=()=>setTimeout(()=>$('pc').select());$('pc').onchan
 for(const id of ['ct','fx','ov','rt'])$(id).addEventListener('change',()=>pad(id));
 ['ct','fx','ov'].forEach(pad);void 0;
 $('rap').addEventListener('input',e=>{if(['rf','rv','rt'].includes(e.target.id))return;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
-$('fxget').onclick=()=>fxFetch(true);$('rsolve').onclick=solve;
+$('fxget').onclick=e=>{e.preventDefault();fxFetch(true)};$('rsolve').onclick=solve;
 $('rf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;info('Reading…');
  try{const next=await parse(f);list=next;const ok=set('rap',next);await keep(f);info(ok?'':'Loaded, but this device could not store it.');$('ractions').hidden=true;calc()}
  catch(err){info(err.name=='PasswordException'?'This PDF is locked. Unlock it first.':err.message)}};

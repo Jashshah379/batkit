@@ -35,7 +35,7 @@ body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 #tabs{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;max-width:520px;margin:auto;padding:8px 16px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--ln)}
 #tabs button{margin:0}#tabs .on{background:var(--a);color:#fff}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.two input,.two select{color:var(--tx)}
-.rbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}#rinfo{font-size:13px;color:var(--mu)}
+.rbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px}#rinfo{font-size:13px;color:var(--mu)}
 #rmenu{width:44px;min-height:44px;margin:0;padding:0;flex:none;font-size:20px;color:var(--a)}
 #ractions:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#ractions>*{margin:0;padding:12px;font-size:15px;border:1px solid var(--ln);border-radius:14px;background:var(--card);color:var(--tx);text-align:center}
 #rout{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;text-align:center}#rout>div{background:var(--card);border-radius:14px;padding:10px}#rout small{display:block;color:var(--mu)}#rout b{font-size:20px}#rout:not(:has(div)){display:block}
@@ -70,9 +70,8 @@ input,select,textarea{font-size:16px!important}
 #update{margin:0 0 10px}
 #hard{width:auto;min-height:40px;margin:0 0 10px;padding:8px 12px;font-size:14px;color:var(--a)}
 .warn{color:#d92d20!important;font-weight:700}
-.fxrow{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mu);margin-top:4px}
-.fxrow button,.row button{width:auto;min-height:40px;margin:0;padding:8px 12px;font-size:14px}
-.fxrow a{color:var(--a)}
+.row button{width:auto;min-height:40px;margin:0;padding:8px 12px;font-size:14px}
+#fxinfo{margin:4px 0}#fxinfo:empty{display:none}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.row>*{flex:1}
 .row label{margin:0;text-align:center;border:1px solid var(--ln);border-radius:14px;background:var(--card);padding:8px 12px;font-size:14px;color:var(--tx);position:relative}
 .row label input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
