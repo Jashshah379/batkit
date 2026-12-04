@@ -51,7 +51,7 @@ async function scanRun(){const d=await PDFLib.PDFDocument.create(),mode=$('scm')
   // A4 page, turned to suit the picture
   const [W,H]=c.width>c.height?[842,595]:[595,842],k=Math.min(W/c.width,H/c.height),w=c.width*k,h=c.height*k;
   d.addPage([W,H]).drawImage(im,{x:(W-w)/2,y:(H-h)/2,width:w,height:h})}
- return [await pdfFile(d,base(files[0])+'-scan.pdf')]}
+ return [await pdfFile(d,base(files[0])+'.pdf')]}
 
 /* ---------- Sign / stamp ---------- */
 let sig=null,spot={x:.75,y:.85},shown=1; // sig: canvas, kept only on this device
@@ -188,11 +188,11 @@ async function editRun(){if(!edit.marks.length)throw Error('Add something to the
 
 Object.assign(tools,{
  'Edit PDF':{accept:'application/pdf',one:true,preview:editDraw,init:editInit,run:editRun,opts:'<div id="edmodes"></div><input id="edt" placeholder="Text to add, then tap the page" autocomplete="off"><div class="two"><label>Size<select id="eds"><option value="9">Small</option><option value="12" selected>Medium</option><option value="18">Large</option></select></label><label>Page<select id="edp"></select></label></div><div id="edstage" class="stage"></div><button type="button" id="edundo">↶ Undo</button><label class="check"><input type="checkbox" id="edf" checked>Make white-out permanent (page becomes a picture)</label>'},
- 'Scan to PDF':{accept:'image/*',preview:scanPreview,run:scanRun,opts:'<label>Look<select id="scm"><option value="bw">Black and white</option><option value="grey">Grey</option><option value="colour">Colour</option></select></label><p>Take or choose photos, then drag the corners to crop. Crop is a rectangle; it does not straighten a tilted photo.</p><div id="scans"></div>'},
+ 'Photos to PDF':{accept:'image/*',preview:scanPreview,run:scanRun,opts:'<label>Look<select id="scm"><option value="colour">Original colour</option><option value="bw">Black and white scan</option><option value="grey">Grey</option></select></label><p>Take or choose photos, then drag the corners to crop. Crop is a rectangle; it does not straighten a tilted photo.</p><div id="scans"></div>'},
  'Sign or stamp':{accept:'application/pdf',one:true,preview:signDraw,init:signInit,run:signRun,opts:'<div class="row"><label>Signature / stamp picture<input type="file" id="sgf" accept="image/*"></label><button id="sgforget">Forget it</button></div><button type="button" id="sgturn">⟳ Rotate signature</button><label class="check"><input type="checkbox" id="sgw" checked>Remove white background</label><label>Size<input type="range" id="sgs" min="8" max="70" value="25"></label><label>Page<select id="sgp"></select></label><div class="stage" id="sgstage"></div>'},
  'Page numbers':{accept:'application/pdf',one:true,preview:numberDraw,init:numberInit,run:numberRun,opts:'<label>Style<select id="pnf"><option value="n">1</option><option value="of">Page 1 of 10</option></select></label><label>Position<select id="pnp"><option value="bottom">Bottom centre</option><option value="left">Bottom left</option><option value="right">Bottom right</option><option value="top">Top centre</option><option value="topleft">Top left</option><option value="topright">Top right</option></select></label><label>Start at<input id="pnstart" inputmode="numeric" value="1"></label><div class="stage" id="pnstage"></div>'}
 });
-Object.assign(info,{'Edit PDF':['edit','Text, white-out, ticks'],'Scan to PDF':['scan','Photos to clean pages'],'Sign or stamp':['sign','Add signature to PDF'],'Page numbers':['number','Number every page']});
+Object.assign(info,{'Edit PDF':['edit','Text, white-out, ticks'],'Photos to PDF':['photo','Join or scan photos'],'Sign or stamp':['sign','Add signature to PDF'],'Page numbers':['number','Number every page']});
 
 const plain=openTool;
 openTool=name=>{plain(name);tools[name].init?.()};

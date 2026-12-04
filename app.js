@@ -44,61 +44,67 @@ function ranges(text,total){if(!text.trim())return [...Array(total).keys()].map(
 
 const img='image/*',pdf='application/pdf';
 const tools={
- 'Under 200 KB':{accept:img,run:()=>seq(f=>under(f,200*1024))},
- 'KYC copy':{accept:pdf+',image/*',opts:'<p>Adds "For KYC use only" and today\'s date. Photos are also made smaller than 200 KB. PDFs are watermarked, not compressed.</p>',run:()=>seq(async f=>{
-   const text='For KYC use only '+today('/');
-   if(isPdf(f))return markPdf(f,text);
-   return under(await markImage(f,text),200*1024)})},
+ 'Compress':{accept:pdf+',image/*',preview:compressShow,opts:q+'<div id="cimg">'+size+'<label>Target size<select id="t"><option value="200" selected>Under 200 KB</option><option value="500">Under 500 KB</option><option value="100">Under 100 KB</option><option value="0">No target</option></select></label></div><p id="cnote"></p>',run:()=>seq(f=>isPdf(f)?compressPdf(f):compressImage(f))},
+ 'Convert':{accept:pdf+',image/*',opts:fmt+'<p>Photos change format. Each PDF page becomes a picture.</p>',run:async()=>{const t=$('f').value,ext=t=='jpeg'?'jpg':t;
+   const res=await seq(async f=>{if(!isPdf(f))return [named((await image(f,'image/'+t,.92,0)).blob,base(f)+'.'+ext)];
+    const pages=[];await render(f,2,'image/'+t,.9,(b,n)=>pages.push(named(b,`${base(f)}-${n}.${ext}`)));return pages});
+   return res.flat()}},
+ 'Organise & split':{accept:pdf,one:true,opts:'<label>Save as<select id="om"><option value="one">One PDF</option><option value="each">Every page separately</option><option value="ranges">Page ranges, one file each</option></select></label><input id="r" placeholder="Pages e.g. 1-3,5"><div id="pages"></div>',init:()=>{const show=()=>$('r').style.display=$('om').value=='ranges'?'':'none';$('om').onchange=show;show()},run:async()=>{
+   if(!pages.length)throw Error('No pages left to save.');
+   const mode=$('om').value;if(mode=='ranges'&&!$('r').value.trim())throw Error('Type the pages, e.g. 1-3,5.');
+   // page numbers mean the order shown on screen, after any moving or removing
+   const groups=mode=='one'?[pages.map((p,i)=>i)]:ranges(mode=='each'?'':$('r').value,pages.length);
+   const s=await open(files[0]),res=[];
+   for(const g of groups){const d=await PDFLib.PDFDocument.create(),picked=g.map(k=>pages[k]);
+    (await d.copyPages(s,picked.map(p=>p.i))).forEach((p,k)=>{p.setRotation(PDFLib.degrees((p.getRotation().angle+picked[k].turn)%360));d.addPage(p)});
+    res.push(await pdfFile(d,base(files[0])+(mode=='one'?'-edited':`-p${g[0]+1}${g.length>1?'-'+(g[g.length-1]+1):''}`)+'.pdf'))}
+   return res}},
+ 'Watermark & KYC':{accept:pdf+',image/*',preview:markShow,init:markInit,opts:'<label>Text on top (change it as you like)<input id="w" autocomplete="off"></label><button type="button" id="wkyc">↺ KYC text with today\'s date</button><label class="check"><input type="checkbox" id="wsmall" checked>Make photos smaller than 200 KB</label><div class="stage" id="wstage"></div>',run:()=>{
+   const text=$('w').value.trim();if(!text)throw Error('Type the text to put on top.');
+   const small=$('wsmall').checked;
+   return seq(async f=>{if(isPdf(f))return markPdf(f,text);const m=await markImage(f,text);return small?under(m,200*1024):m})}},
  'Unlock PDF':{accept:pdf,opts:'<input id="pw" type="password" placeholder="PDF password" autocomplete="off">',run:()=>seq(async f=>{
    const m=await Module({locateFile:()=>'qpdf.wasm',noInitialRun:true,print:()=>{},printErr:()=>{}});
    m.FS.writeFile('/in.pdf',new Uint8Array(await f.arrayBuffer()));
    let code;try{code=m.callMain(['--password='+$('pw').value,'--decrypt','/in.pdf','/out.pdf'])}catch(e){code=e.status}
    if(code!==0&&code!==3)throw Error('Could not unlock '+f.name+'. Check the password.');
    return named(new Blob([m.FS.readFile('/out.pdf')],{type:pdf}),base(f)+'-unlocked.pdf')})},
- 'Compress images':{accept:img,opts:q+size+'<label>Target size<select id="t"><option value="0">No target</option><option value="500">Under 500 KB</option><option value="200">Under 200 KB</option><option value="100">Under 100 KB</option></select></label>',run:()=>seq(async f=>{
-   const limit=+$('t').value*1024;
-   if(limit){if(f.size<=limit&&f.type=='image/jpeg'&&!+$('s').value)return f;
-    let max=+$('s').value;const first=await load(f);max=max||Math.max(first.width,first.height);
-    for(;max>0;max=max>200?Math.round(max*.8):0)for(const qual of [.85,.7,.55,.4]){
-     const t=await image(f,'image/jpeg',qual,max);if(t.blob.size<=limit)return named(t.blob,base(f)+'-small.jpg')}
-    throw Error('Could not get '+f.name+' under the target.')}
-   const r=await image(f,'image/jpeg',+$('q').value,+$('s').value);
-   return r.blob.size<f.size?named(r.blob,base(f)+"-small.jpg"):f})},
- 'Convert images':{accept:img,opts:fmt,run:()=>seq(async f=>{const t=$('f').value;
-   return named((await image(f,'image/'+t,.92,0)).blob,base(f)+'.'+(t=='jpeg'?'jpg':t))})},
- 'Images to PDF':{accept:img,opts:q,run:async()=>{const d=await PDFLib.PDFDocument.create();
-   for(const f of files){const r=await image(f,'image/jpeg',+$('q').value,2560);
-    const j=await d.embedJpg(await r.blob.arrayBuffer());d.addPage([r.w,r.h]).drawImage(j,{x:0,y:0,width:r.w,height:r.h})}
-   return [await pdfFile(d,base(files[0])+'.pdf')]}},
- 'Organise pages':{accept:pdf,one:true,opts:'<div id="pages"></div>',run:async()=>{
-   if(!pages.length)throw Error('No pages left to save.');
-   const s=await open(files[0]),d=await PDFLib.PDFDocument.create();
-   const copied=await d.copyPages(s,pages.map(p=>p.i));
-   copied.forEach((p,k)=>{p.setRotation(PDFLib.degrees((p.getRotation().angle+pages[k].turn)%360));d.addPage(p)});
-   return [await pdfFile(d,base(files[0])+'-edited.pdf')]}},
- 'Watermark':{accept:pdf+',image/*',opts:'<input id="w" placeholder="Watermark text, e.g. For KYC use only">',run:()=>{
-   const text=$('w').value.trim();if(!text)throw Error('Type the watermark text.');
-   return seq(async f=>{
-    return isPdf(f)?markPdf(f,text):markImage(f,text)})}},
  'Merge PDFs':{accept:pdf,run:async()=>{const d=await PDFLib.PDFDocument.create();
    for(const f of files){const s=await open(f);(await d.copyPages(s,s.getPageIndices())).forEach(p=>d.addPage(p))}
-   return [await pdfFile(d,base(files[0])+'-merged.pdf')]}},
- 'Split PDF':{accept:pdf,one:true,opts:'<input id="r" placeholder="Pages e.g. 1-3,5 (blank = every page)">',run:async()=>{
-   const s=await open(files[0]),res=[];
-   for(const g of ranges($('r').value,s.getPageCount())){const d=await PDFLib.PDFDocument.create();
-    (await d.copyPages(s,g)).forEach(p=>d.addPage(p));
-    res.push(await pdfFile(d,`${base(files[0])}-p${g[0]+1}${g.length>1?'-'+(g[g.length-1]+1):''}.pdf`))}
-   return res}},
- 'PDF to images':{accept:pdf,one:true,run:async()=>{const res=[];
-   await render(files[0],2,'image/jpeg',.9,(b,n)=>res.push(named(b,`${base(files[0])}-${n}.jpg`)));return res}},
- 'Compress PDF':{accept:pdf,one:true,opts:q+'<p>For scans. Pages become pictures, so text can no longer be selected.</p>',run:async()=>{
-   const d=await PDFLib.PDFDocument.create();
-   await render(files[0],1.5,'image/jpeg',+$('q').value,async(b,n,v)=>{const j=await d.embedJpg(await b.arrayBuffer());
-    d.addPage([v.width,v.height]).drawImage(j,{x:0,y:0,width:v.width,height:v.height})});
-   const r=await pdfFile(d,base(files[0])+'-small.pdf');
-   if(r.size>=files[0].size)throw Error('Already well compressed; keep your original.');return [r]}}
+   return [await pdfFile(d,base(files[0])+'-merged.pdf')]}}
 };
+// the first page of the first file with the text on it, redrawn as you type
+let markPage=null;
+const kycText=()=>'For KYC use only '+today('/');
+function markDraw(){const c=$('wcanvas');if(!c||!markPage)return;const x=c.getContext('2d'),text=$('w').value.trim();
+ x.drawImage(markPage,0,0);if(text)x.drawImage(stamp(text,c.width,c.height),0,0)}
+async function markShow(mine){const stage=$('wstage');stage.innerHTML='';markPage=null;const f=files[0];if(!f)return;
+ try{let page=document.createElement('canvas');
+  if(isPdf(f)){await need();const d=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise,p=await d.getPage(1),v=p.getViewport({scale:900/p.getViewport({scale:1}).width});
+   page.width=v.width;page.height=v.height;await p.render({canvasContext:page.getContext('2d'),viewport:v}).promise;await d.destroy()}
+  else{const i=await load(f),k=Math.min(1,900/i.width);page.width=Math.round(i.width*k);page.height=Math.round(i.height*k);
+   const x=page.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,page.width,page.height);x.drawImage(i,0,0,page.width,page.height)}
+  if(mine!=job)return;
+  markPage=page;const c=document.createElement('canvas');c.id='wcanvas';c.width=page.width;c.height=page.height;stage.innerHTML='';stage.append(c);markDraw()}
+ catch(e){if(mine==job&&!showLocked(f,e))$('msg').textContent='Cannot show a preview of '+f.name+'.'}}
+function markInit(){$('w').value=kycText();$('w').oninput=()=>{reset();markDraw()};$('wkyc').onclick=()=>{$('w').value=kycText();reset();markDraw()}}
 let failed=[];
+// the picture-only choices are hidden when every chosen file is a PDF
+function compressShow(){const onlyPdf=files.length>0&&files.every(isPdf);$('cimg').style.display=onlyPdf?'none':'';
+ $('cnote').textContent=files.some(isPdf)?'PDF pages become pictures, so their text can no longer be selected. Only Quality applies to PDFs.':''}
+async function compressImage(f){const limit=+$('t').value*1024;
+ if(limit){if(f.size<=limit&&f.type=='image/jpeg'&&!+$('s').value)return f;
+  let max=+$('s').value;const first=await load(f);max=max||Math.max(first.width,first.height);
+  for(;max>0;max=max>200?Math.round(max*.8):0)for(const qual of [.85,.7,.55,.4]){
+   const t=await image(f,'image/jpeg',qual,max);if(t.blob.size<=limit)return named(t.blob,base(f)+'-small.jpg')}
+  throw Error('Could not get '+f.name+' under the target.')}
+ const r=await image(f,'image/jpeg',+$('q').value,+$('s').value);
+ return r.blob.size<f.size?named(r.blob,base(f)+'-small.jpg'):f}
+async function compressPdf(f){const d=await PDFLib.PDFDocument.create();
+ await render(f,1.5,'image/jpeg',+$('q').value,async(b,n,v)=>{const j=await d.embedJpg(await b.arrayBuffer());
+  d.addPage([v.width,v.height]).drawImage(j,{x:0,y:0,width:v.width,height:v.height})});
+ const r=await pdfFile(d,base(f)+'-small.pdf');
+ if(r.size>=f.size)throw Error('Already well compressed; keep your original.');return r}
 async function seq(fn){const r=[];for(const [i,f] of files.entries()){$('msg').textContent=`File ${i+1} of ${files.length}…`;
   try{r.push(await fn(f))}catch(e){failed.push({name:f.name,why:e.message||'Failed'})}}
  if(!r.length&&failed.length)throw Error(failed.length>1?`All ${failed.length} files failed. ${failed[0].why}`:failed[0].why);return r}
@@ -154,7 +160,7 @@ const ICONS={upload:'M12 16V4M7 9l5-5 5 5M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4',
 // tile colour says what kind of tool it is: blue pictures, orange PDF pages, purple marking and security
 const TONE={bolt:'img',shrink:'img',swap:'img',photo:'img',scan:'img',merge:'pdf',scissors:'pdf',pages:'pdf',squeeze:'pdf',export:'pdf',number:'pdf',card:'mark',unlock:'mark',drop:'mark',edit:'mark',sign:'mark',chat:'chat'};
 const icon=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
-const info={'Under 200 KB':['bolt','Preset for portals'],'KYC copy':['card','Preset: watermark'],'Compress images':['shrink','Smaller photos'],'Convert images':['swap','JPG, PNG, WebP'],'Merge PDFs':['merge','Join into one file'],'Unlock PDF':['unlock','Remove a password you know'],'Images to PDF':['photo','Photos into a PDF'],'Split PDF':['scissors','Pull out pages'],'Organise pages':['pages','Reorder, rotate, delete'],'Compress PDF':['squeeze','Shrink scans'],'Watermark':['drop','On PDFs and photos'],'PDF to images':['export','Save pages as JPG']};
+const info={'Compress':['shrink','Photos and PDFs, e.g. under 200 KB'],'Convert':['swap','Image formats, PDF to images'],'Merge PDFs':['merge','Join into one file'],'Unlock PDF':['unlock','Remove a password you know'],'Organise & split':['pages','Reorder, rotate, delete, split'],'Watermark & KYC':['drop','KYC copy or any text, with preview']};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return {}}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let curName;
 function openTool(name){need().catch(()=>{});cur=tools[name];curName=name;files=[];pages=[];job++;$('run').disabled=false;reset();list();$('title').textContent=name;$('file').value='';$('file').accept=cur.accept;$('file').multiple=!cur.one;
@@ -197,8 +203,8 @@ async function suggest(picked){const hint=$('hint');if(!picked.length)return;hin
   if(pdfs.length&&pdfs.length<picked.length)note='Pick only PDFs or only images.';
   else if(pdfs.length){let n=0;for(const f of pdfs)if(await locked(f))n++;
    if(n){names=['Unlock PDF'];note=n+' locked PDF(s). Unlock first.'}
-   else names=pdfs.length>1?['Merge PDFs','Watermark','KYC copy']:['Edit PDF','Organise pages','Split PDF','Compress PDF','Sign or stamp','Page numbers','Watermark','KYC copy','PDF to images']}
-  else names=['Under 200 KB','Compress images','Convert images','Images to PDF','Scan to PDF','Watermark','KYC copy']}
+   else names=pdfs.length>1?['Merge PDFs','Compress','Watermark & KYC','Convert']:['Edit PDF','Organise & split','Compress','Sign or stamp','Page numbers','Watermark & KYC','Convert']}
+  else names=['Compress','Convert','Photos to PDF','Watermark & KYC']}
  catch(e){note='Could not read that file.'}
  hint.textContent=note||`${picked.length} file(s). What next?`;
  for(const name of names){const b=document.createElement('button');b.innerHTML=icon(info[name][0])+' '+name;
@@ -254,7 +260,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v68';
+const VERSION='v70';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
@@ -296,4 +302,11 @@ try{if(sessionStorage.getItem('refreshed')){sessionStorage.removeItem('refreshed
 // a short tick on each tap. Android vibrates; iPhones up to iOS 26.4 click through a hidden switch, newer ones block it
 function buzz(){if(navigator.vibrate)return navigator.vibrate(8);
  const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');l.append(i);l.style.display='none';document.head.append(l);l.click();l.remove()}
-if(matchMedia('(pointer:coarse)').matches)addEventListener('click',e=>{if(e.isTrusted&&e.target.closest?.('button'))buzz()},true);
+if(matchMedia('(pointer:coarse)').matches)addEventListener('click',e=>{const b=e.target.closest?.('button');if(e.isTrusted&&b&&!b.querySelector('.hap'))buzz()},true);
+// iPhone ticks only when the finger itself flips a switch, so an unseen one covers the keys, tabs and price choices
+addEventListener('DOMContentLoaded',()=>{if(!('switch' in HTMLInputElement.prototype)||!matchMedia('(pointer:coarse)').matches)return;
+ for(const b of document.querySelectorAll('#tabs button,#ckeys button,#rap .chips button')){
+  const l=document.createElement('label'),i=document.createElement('input');l.className='hap';l.setAttribute('aria-hidden','true');
+  i.type='checkbox';i.setAttribute('switch','');i.tabIndex=-1;
+  i.onclick=e=>e.stopPropagation(); // the switch's echo must not press the button twice
+  l.append(i);b.append(l)}});
