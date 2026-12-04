@@ -244,7 +244,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v57';
+const VERSION='v58';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
@@ -265,4 +265,22 @@ $('hard').onclick=async()=>{const b=$('hard'),fail=()=>{b.disabled=false;b.textC
    .map(async u=>{const r=await fetch(u,{cache:'reload'});if(!r.ok)throw 0;await r.arrayBuffer()}));
   if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.unregister()}
   if(self.caches)for(const n of await caches.keys())if(/^(batkit|filekit)-(v\d+|libs-\d+)$/.test(n))await caches.delete(n);
-  location.reload()}catch(e){fail()}};
+  try{sessionStorage.setItem('refreshed','1')}catch(e){}
+  location.reload()}catch(e){fail();toast('Could not refresh. Check internet and try again')}};
+function toast(text){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.append(t)}
+ t.textContent=text;t.hidden=false;clearTimeout(t.timer);t.timer=setTimeout(()=>t.hidden=true,3500)}
+try{if(sessionStorage.getItem('refreshed')){sessionStorage.removeItem('refreshed');toast('✓ Refreshed · '+VERSION)}}catch(e){}
+// hidden hard refresh: hold the Calc tab
+{const key=document.querySelector('#tabs [data-tab=calc]');let timer,held=false,x,y;
+ const stop=()=>clearTimeout(timer);
+ key.addEventListener('pointerdown',e=>{held=false;x=e.clientX;y=e.clientY;stop();if(e.button)return;
+  timer=setTimeout(()=>{held=true;buzz();toast(VERSION+' · Refreshing…');setTimeout(()=>$('hard').onclick(),700)},800)});
+ key.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-x)+Math.abs(e.clientY-y)>12)stop()});
+ for(const n of ['pointerup','pointercancel','pointerleave'])key.addEventListener(n,stop);
+ key.addEventListener('contextmenu',e=>e.preventDefault());
+ // letting go after a hold must not also count as a tap
+ key.addEventListener('click',e=>{if(held){held=false;e.stopImmediatePropagation();e.preventDefault()}},true)}
+// a short tick on each tap. Android vibrates; iPhones up to iOS 26.4 click through a hidden switch, newer ones block it
+function buzz(){if(navigator.vibrate)return navigator.vibrate(8);
+ const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');l.append(i);l.style.display='none';document.head.append(l);l.click();l.remove()}
+if(matchMedia('(pointer:coarse)').matches)addEventListener('click',e=>{if(e.isTrusted&&e.target.closest?.('button'))buzz()},true);

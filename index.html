@@ -242,6 +242,11 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
  body:has(#rap:not([hidden])){padding-top:8px;overflow:hidden}body:has(#rap:not([hidden])) header{display:none}
  #home>.grid{gap:8px}#home .card{min-height:0;height:100%;padding:10px 4px;gap:5px}#home .card i{width:30px;height:30px;font-size:17px;border-radius:9px;margin:0 auto;display:flex;align-items:center;justify-content:center}#home .card b{font-size:12px;line-height:1.25}
 }
+/* no version button on screen: hold the Calc tab to refresh */
+#hard{display:none!important}
+@media(max-width:899px){header{display:none}#home label.pick{margin-top:8px}}
+#tabs button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom));z-index:20;white-space:nowrap;background:var(--a);color:#fff;font-weight:600;font-size:14px;padding:10px 16px;border-radius:999px}#toast[hidden]{display:none}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
