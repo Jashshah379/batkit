@@ -99,13 +99,32 @@ async function signRun(){if(!sig)throw Error('Add your signature or stamp pictur
  return [await pdfFile(d,base(files[0])+'-signed.pdf')]}
 
 /* ---------- Page numbers ---------- */
+// one set of sums for the preview and the saved file, so they always agree
+const NSIZE=11,POS={bottom:['c','b'],left:['l','b'],right:['r','b'],top:['c','t'],topleft:['l','t'],topright:['r','t']};
+const numStart=()=>Math.max(1,Math.floor(+$('pnstart').value)||1);
+const numText=(i,count)=>$('pnf').value=='of'?`Page ${numStart()+i} of ${numStart()+count-1}`:String(numStart()+i);
+function numSpot(W,H,w){const [h,v]=POS[$('pnp').value]||POS.bottom;return {x:h=='l'?28:h=='r'?W-w-28:(W-w)/2,y:v=='t'?H-28:20}}
 async function numberRun(){const d=await open(files[0]),font=await d.embedFont(PDFLib.StandardFonts.Helvetica),all=d.getPages();
- const start=Math.max(1,Math.floor(+$('pnstart').value)||1),last=start+all.length-1;
- all.forEach((p,i)=>{const v=view(p),text=$('pnf').value=='of'?`Page ${start+i} of ${last}`:String(start+i),size=11,w=font.widthOfTextAtSize(text,size),pos=$('pnp').value;
-  const x=pos=='right'?v.W-w-28:(v.W-w)/2,y=pos=='top'?v.H-28:20;
-  p.drawRectangle({...v.at(x-3,y-3),width:w+6,height:size+4,color:PDFLib.rgb(1,1,1),opacity:.8});
-  p.drawText(text,{...v.at(x,y),size,font,color:PDFLib.rgb(0,0,0)})});
+ all.forEach((p,i)=>{const v=view(p),text=numText(i,all.length),w=font.widthOfTextAtSize(text,NSIZE),{x,y}=numSpot(v.W,v.H,w);
+  p.drawRectangle({...v.at(x-3,y-3),width:w+6,height:NSIZE+4,color:PDFLib.rgb(1,1,1),opacity:.8});
+  p.drawText(text,{...v.at(x,y),size:NSIZE,font,color:PDFLib.rgb(0,0,0)})});
  return [await pdfFile(d,base(files[0])+'-numbered.pdf')]}
+let numPage=null; // the first page as a picture, with the page count
+function numShow(){const c=$('pncanvas');if(!c||!numPage)return;const {img,W,H,count}=numPage,k=img.width/W,x=c.getContext('2d');
+ x.drawImage(img,0,0);x.font=`${NSIZE*k}px Helvetica,Arial,sans-serif`;x.textBaseline='alphabetic';
+ const text=numText(0,count),w=x.measureText(text).width/k,at=numSpot(W,H,w);
+ x.fillStyle='rgba(255,255,255,.8)';x.fillRect((at.x-3)*k,(H-at.y-NSIZE-1)*k,(w+6)*k,(NSIZE+4)*k);
+ x.fillStyle='#000';x.fillText(text,at.x*k,(H-at.y)*k);
+ // a ring on the preview only, because the number itself is small
+ x.strokeStyle='#14958a';x.lineWidth=2*k;x.strokeRect((at.x-7)*k,(H-at.y-NSIZE-5)*k,(w+14)*k,(NSIZE+12)*k)}
+async function numberDraw(mine){const stage=$('pnstage');stage.innerHTML='';numPage=null;if(!files[0])return;
+ try{await need();const d=await pdfjsLib.getDocument({data:await files[0].arrayBuffer(),isEvalSupported:false}).promise;
+  if(mine!=job)return d.destroy();
+  const p=await d.getPage(1),one=p.getViewport({scale:1}),v=p.getViewport({scale:1000/one.width}),img=canvas(v.width,v.height),count=d.numPages;
+  await p.render({canvasContext:img.getContext('2d'),viewport:v}).promise;await d.destroy();if(mine!=job)return;
+  numPage={img,W:one.width,H:one.height,count};const c=canvas(img.width,img.height);c.id='pncanvas';stage.innerHTML='';stage.append(c);numShow()}
+ catch(e){if(mine==job&&!showLocked(files[0],e))$('msg').textContent='Cannot open this PDF. It may be damaged.'}}
+function numberInit(){for(const id of ['pnf','pnp','pnstart'])$(id).oninput=$(id).onchange=()=>{reset();numShow()}}
 
 /* ---------- Edit PDF ---------- */
 // marks are kept per page as fractions of the page as seen on screen, so they land in the same place at any size
@@ -171,7 +190,7 @@ Object.assign(tools,{
  'Edit PDF':{accept:'application/pdf',one:true,preview:editDraw,init:editInit,run:editRun,opts:'<div id="edmodes"></div><input id="edt" placeholder="Text to add, then tap the page" autocomplete="off"><div class="two"><label>Size<select id="eds"><option value="9">Small</option><option value="12" selected>Medium</option><option value="18">Large</option></select></label><label>Page<select id="edp"></select></label></div><div id="edstage" class="stage"></div><button type="button" id="edundo">↶ Undo</button><label class="check"><input type="checkbox" id="edf" checked>Make white-out permanent (page becomes a picture)</label>'},
  'Scan to PDF':{accept:'image/*',preview:scanPreview,run:scanRun,opts:'<label>Look<select id="scm"><option value="bw">Black and white</option><option value="grey">Grey</option><option value="colour">Colour</option></select></label><p>Take or choose photos, then drag the corners to crop. Crop is a rectangle; it does not straighten a tilted photo.</p><div id="scans"></div>'},
  'Sign or stamp':{accept:'application/pdf',one:true,preview:signDraw,init:signInit,run:signRun,opts:'<div class="row"><label>Signature / stamp picture<input type="file" id="sgf" accept="image/*"></label><button id="sgforget">Forget it</button></div><button type="button" id="sgturn">⟳ Rotate signature</button><label class="check"><input type="checkbox" id="sgw" checked>Remove white background</label><label>Size<input type="range" id="sgs" min="8" max="70" value="25"></label><label>Page<select id="sgp"></select></label><div class="stage" id="sgstage"></div>'},
- 'Page numbers':{accept:'application/pdf',one:true,run:numberRun,opts:'<label>Style<select id="pnf"><option value="n">1</option><option value="of">Page 1 of 10</option></select></label><label>Position<select id="pnp"><option value="bottom">Bottom centre</option><option value="right">Bottom right</option><option value="top">Top centre</option></select></label><label>Start at<input id="pnstart" inputmode="numeric" value="1"></label>'}
+ 'Page numbers':{accept:'application/pdf',one:true,preview:numberDraw,init:numberInit,run:numberRun,opts:'<label>Style<select id="pnf"><option value="n">1</option><option value="of">Page 1 of 10</option></select></label><label>Position<select id="pnp"><option value="bottom">Bottom centre</option><option value="left">Bottom left</option><option value="right">Bottom right</option><option value="top">Top centre</option><option value="topleft">Top left</option><option value="topright">Top right</option></select></label><label>Start at<input id="pnstart" inputmode="numeric" value="1"></label><div class="stage" id="pnstage"></div>'}
 });
 Object.assign(info,{'Edit PDF':['edit','Text, white-out, ticks'],'Scan to PDF':['scan','Photos to clean pages'],'Sign or stamp':['sign','Add signature to PDF'],'Page numbers':['number','Number every page']});
 
