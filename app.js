@@ -190,9 +190,44 @@ function renderHome(){const u=store.get('uses'),names=Object.keys(info).sort((a,
  const wa=document.createElement('div');wa.className='wrap';
  wa.innerHTML='<button class="card"><i data-t="chat">'+icon('chat')+'</i><b>WhatsApp chat</b><small>No need to save number</small></button>';
  wa.firstChild.onclick=()=>{const d=$('wa');d.showModal?d.showModal():d.setAttribute('open','');$('wanum').focus()};grid.prepend(wa);
+ const dl=document.createElement('div');dl.className='wrap';
+ dl.innerHTML='<button class="card"><i data-t="img">'+icon('save')+'</i><b>Save from link</b><small>Direct video or file links</small></button>';
+ dl.firstChild.onclick=openLink;grid.prepend(dl);
  const pick=document.createElement('div');pick.className='wrap';pick.innerHTML=up;grid.prepend(pick);
  $('any').onchange=e=>suggest([...e.target.files])}
 // a number typed or pasted any common way -> digits with country code; a bare 10-digit number is Indian
+// saves a link that points straight at a file. Video sites' page links are not files and are turned away
+let linkFile=null,linkStop=null;
+const SITES=/(^|\.)(youtube\.com|youtu\.be|instagram\.com|facebook\.com|fb\.watch|tiktok\.com|twitter\.com|x\.com)$/;
+function linkReset(msg){linkStop?.abort();linkStop=null;linkFile=null;$('dlmsg').textContent=msg||'';$('dlsave').hidden=$('dlshare').hidden=$('dlopen').hidden=true;$('dlgo').disabled=false}
+function openLink(){const d=$('dl');linkReset();$('dlurl').value='';d.showModal?d.showModal():d.setAttribute('open','');$('dlurl').focus()}
+async function fetchLink(){let u;linkReset();
+ try{u=new URL($('dlurl').value.trim());if(!/^https?:$/.test(u.protocol))throw 0}catch(e){return linkReset('Paste a full link that starts with https://')}
+ if(SITES.test(u.hostname))return linkReset('That is a page on a video site, not a file link. BatKit cannot save from it.');
+ const stop=linkStop=new AbortController(),blocked=()=>{linkReset('This site does not let BatKit fetch the file. Open the link and save it from there.');$('dlopen').href=u.href;$('dlopen').hidden=false};
+ $('dlgo').disabled=true;$('dlmsg').textContent='Downloading…';
+ try{const r=await fetch(u.href,{signal:stop.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+  if(!r.ok)return linkReset('The link did not work (error '+r.status+').');
+  const type=(r.headers.get('content-type')||'').split(';')[0];
+  if(type=='text/html'){blocked();$('dlmsg').textContent='This link opens a web page, not a file.';return}
+  const total=+r.headers.get('content-length')||0,parts=[];let got=0;
+  if(r.body){const read=r.body.getReader();for(;;){const {done,value}=await read.read();if(done)break;parts.push(value);got+=value.length;
+    $('dlmsg').textContent='Downloading… '+(total>=got?Math.round(got/total*100)+'%':(got/1048576).toFixed(1)+' MB')}}
+  else parts.push(await r.blob());
+  if(stop!==linkStop)return;
+  const blob=new Blob(parts,{type});let name=u.pathname.split('/').pop();try{name=decodeURIComponent(name)}catch(e){}
+  name=name.replace(/[\\/:*?"<>|]+/g,'-')||'download';
+  const ext={'video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm','image/jpeg':'jpg','image/png':'png','application/pdf':'pdf'}[type];
+  if(ext&&!/\.\w{2,5}$/.test(name))name+='.'+ext;
+  linkFile=new File([blob],name,{type});$('dlgo').disabled=false;
+  $('dlmsg').textContent=name+' · '+(blob.size/1048576).toFixed(1)+' MB';
+  $('dlsave').hidden=false;$('dlshare').hidden=!navigator.canShare?.({files:[linkFile]})}
+ catch(e){if(stop===linkStop)blocked()}}
+addEventListener('DOMContentLoaded',()=>{
+ $('dlform').onsubmit=e=>{e.preventDefault();fetchLink()};$('dlurl').oninput=()=>linkReset();
+ $('dlclose').onclick=()=>{const d=$('dl');d.close?d.close():d.removeAttribute('open');linkReset()};$('dl').onclose=()=>linkReset();
+ $('dlsave').onclick=()=>{const a=document.createElement('a'),url=URL.createObjectURL(linkFile);a.href=url;a.download=linkFile.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)};
+ $('dlshare').onclick=async()=>{try{await navigator.share({files:[linkFile]})}catch(e){if(e.name!='AbortError')$('dlmsg').textContent='Could not share. Use Save instead.'}}});
 function waNumber(text){const t=text.trim();let d=t.replace(/\D/g,'');
  if(t.startsWith('+'))d=d.replace(/^910(?=\d{10}$)/,'91');
  else if(d.startsWith('00'))d=d.slice(2);
@@ -270,7 +305,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v71';
+const VERSION='v72';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
