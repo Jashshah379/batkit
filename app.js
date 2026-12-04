@@ -157,14 +157,16 @@ function used(){const u=store.get('uses'),o=store.get('opts');u[curName]=(u[curN
  o[curName]={};for(const el of $('opts').querySelectorAll('select'))o[curName][el.id]=el.value;store.set('opts',o)}
 // most used first; ties keep the default order above
 function renderHome(){const u=store.get('uses'),names=Object.keys(info).sort((a,b)=>(u[b]||0)-(u[a]||0));
- $('home').innerHTML='<label class="pick" title="Pick any file"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><input type="file" id="any" aria-label="Pick any file" multiple accept="application/pdf,image/*"></label><div id="hint"></div>';
+ $('home').innerHTML='<div id="hint"></div>';
  const grid=document.createElement('div');grid.className='grid';$('home').append(grid);
+ const up='<label class="card upload" title="Pick any file"><i><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg></i><b>Pick any file</b><small>PDFs or images</small><input type="file" id="any" aria-label="Pick any file" multiple accept="application/pdf,image/*"></label>';
  for(const name of names){const wrap=document.createElement('div'),b=document.createElement('button');wrap.className='wrap';b.className='card';
   b.innerHTML=`<i>${info[name][0]}</i><b>${name}</b><small>${info[name][1]}</small>`;b.onclick=()=>openTool(name);
   wrap.append(b);grid.append(wrap)}
  const wa=document.createElement('div');wa.className='wrap';
  wa.innerHTML='<button class="card"><i>💬</i><b>WhatsApp chat</b><small>No need to save number</small></button>';
  wa.firstChild.onclick=()=>{const d=$('wa');d.showModal?d.showModal():d.setAttribute('open','');$('wanum').focus()};grid.prepend(wa);
+ const pick=document.createElement('div');pick.className='wrap';pick.innerHTML=up;grid.prepend(pick);
  $('any').onchange=e=>suggest([...e.target.files])}
 // a number typed or pasted any common way -> digits with country code; a bare 10-digit number is Indian
 function waNumber(text){const t=text.trim();let d=t.replace(/\D/g,'');
@@ -244,7 +246,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v59';
+const VERSION='v60';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
