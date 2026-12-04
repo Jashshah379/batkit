@@ -28,7 +28,7 @@ $('rap').innerHTML=`<div id="rmain"><label>Carat<span class="ctrow"><input id="c
 <div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
 <div class="two"><div class="full"><span class="step"><input id="pc" aria-label="Percent" inputmode="decimal" autocomplete="off"><button type="button" data-step="-0.5" aria-label="Less">−</button><button type="button" data-step="0.5" aria-label="More">+</button><button type="button" id="less"></button></span></div>
 <label class="rate">₹/$<span class="step"><input id="fx" inputmode="decimal" placeholder="Today's rate" autocomplete="off"><button type="button" id="fxget" aria-label="Refresh rate">⟳</button></span></label>
-<div class="quote"><button type="button" id="qshare" aria-label="Share quote" title="Share quote">↗</button><label><input type="checkbox" id="qpct"><span>show %</span></label></div></div>
+<div class="quote"><button type="button" id="qshare" aria-label="Share quote" title="Share quote">↗</button></div></div>
 <p id="fxinfo" class="warn" role="status"></p>
 </div><div id="rside"><div id="rout"><p id="rnote" role="status"></p><div><small>List/ct</small><b id="rlist"></b></div>${[['tper','Price/ct'],['ttot','Total'],['tinr','INR']].map(([i,t])=>`<label>${t}<input id="${i}" inputmode="decimal" autocomplete="off"></label>`).join('')}</div></div>
 <div id="rgridbox"><h4 id="rgtitle"></h4><table id="rgrid"></table></div>`;
@@ -145,12 +145,13 @@ ctBox.onblur=()=>{if(!ctBox.value)ctBox.value=ctBox.placeholder;pad('ct');calc()
 pad('fx');
 // quick sizes: the list goes back to the arrow, so the same size can be picked again
 $('ctq').onchange=e=>{if(e.target.value){ctBox.value=(+e.target.value).toFixed(2);calc();flash()}e.target.value=''};
-$('rap').addEventListener('input',e=>{if(TARGETS.includes(e.target.id)||e.target.id=='qpct')return;if(e.target.id=='pc')exact=null;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
-// quote for a buyer: the list price and percent stay out unless "show %" is ticked
+$('rap').addEventListener('input',e=>{if(TARGETS.includes(e.target.id))return;if(e.target.id=='pc')exact=null;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
+// quote for a buyer, with the date, list price, percent and exchange rate
 $('qshare').onclick=async()=>{const ct=+$('ct').value,rap=listPrice();if(!(ct>0&&rap))return;
  const pct=exact?.key==stoneKey()?exact.pct:pctValue(),fx=+$('fx').value,per=rap*(1+pct/100);if(!(per>=0))return;
- const text=[`${SHAPE[$('sh').value]} ${ct.toFixed(2)} ct ${$('co').value} ${$('cl').value}`,$('qpct').checked?`${pctText(pct)} to list`:'',
-  `Price/ct: ${usd(per)}`,less?`Less: ${less}%`:'',`Total: ${usd(per*ct*(1-less/100))}`,fx?`INR: ${inr(per*ct*(1-less/100)*fx)}`:''].filter(Boolean).join('\n');
+ const date=new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric'});
+ const text=[`Date: ${date}`,`${SHAPE[$('sh').value]} ${ct.toFixed(2)} ct ${$('co').value} ${$('cl').value}`,`List/ct: ${usd(rap)}`,`${pctText(pct)} to list`,
+  `Price/ct: ${usd(per)}`,less?`Less: ${less}%`:'',`Total: ${usd(per*ct*(1-less/100))}`,fx?`₹/$: ${fx.toFixed(2)}`:'',fx?`INR: ${inr(per*ct*(1-less/100)*fx)}`:''].filter(Boolean).join('\n');
  if(navigator.share){try{await navigator.share({text});return}catch(e){if(e.name=='AbortError')return}}
  window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener')};
 $('fxget').onclick=e=>{e.preventDefault();fxFetch(true)};
