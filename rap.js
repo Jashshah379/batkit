@@ -23,7 +23,7 @@ const pctShow=v=>{$('pc').value=(v>0?'+':'')+(v||0).toFixed(2)};
 // show two decimals without ever rounding away something that was typed
 const pad=id=>{const v=$(id).value.trim();if(/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(v))$(id).value=(+v).toFixed(2)};
 const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
-$('rap').innerHTML=`<div id="rmain"><label>Carat<span class="ctrow"><input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"><select id="ctq" aria-label="Pick a size"><option value="" hidden>▾</option>${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}">${n} ct</option>`).join('')}</select></span></label>
+$('rap').innerHTML=`<div id="rmain"><label>Carat<span class="ctrow"><input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"><select id="ctq" aria-label="Pick a size"><option value="" hidden>▾</option>${[0.5,0.7,1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}">${n<1?n.toFixed(2):n} ct</option>`).join('')}</select></span></label>
 <div class="picks">${[['sh','Shape'],['co','Colour'],['cl','Clarity']].map(([i,t])=>`<div class="p-${i}"><small>${t}</small><div class="chips" id="w-${i}"></div></div>`).join('')}</div>
 <div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
 <div class="two"><div class="full"><span class="step"><input id="pc" aria-label="Percent" inputmode="decimal" autocomplete="off"><button type="button" data-step="-0.5" aria-label="Less">−</button><button type="button" data-step="0.5" aria-label="More">+</button><button type="button" id="less"></button></span></div>
