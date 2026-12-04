@@ -1,5 +1,5 @@
 // small site files are replaced on every version; the big PDF engines live in their own cache and are kept between versions
-const C='batkit-v60',L='batkit-libs-1';
+const C='batkit-v61',L='batkit-libs-1';
 const CORE=['./','index.html','app.js','tools.js','rap.js','calc.js','prices.json','manifest.json','icon-180.png','icon-512.png'];
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 const isLib=u=>LIBS.some(n=>new URL(u).pathname.endsWith('/'+n));

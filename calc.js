@@ -77,6 +77,13 @@ $('ckeys').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(k)press(
 addEventListener('keydown',e=>{if($('calc').hidden||e.metaKey||e.ctrlKey||e.altKey)return;
  const k={'*':'×',x:'×','/':'÷',Enter:'=','=':'=',Backspace:'back',Escape:'ac',Delete:'ac'}[e.key]||(/^[\d.+\-%]$/.test(e.key)?e.key:null);
  if(k){e.preventDefault();press(k)}});
-window.calcShow=drawHist;
+// phone held upright: the keypad runs right down to the tab bar, whatever the phone's size
+const upright=matchMedia('(max-width:899px) and (orientation:portrait)');
+function fit(){const el=$('calc'),s=el.style;s.height=s.marginBottom='';if(el.hidden||!upright.matches)return;
+ const bar=document.getElementById('tabs').getBoundingClientRect().top,h=Math.floor(bar-el.getBoundingClientRect().top-scrollY-8);
+ if(h<430)return;s.height=h+'px';
+ s.marginBottom=Math.min(0,innerHeight-bar+8-parseFloat(getComputedStyle(document.body).paddingBottom))+'px'}
+addEventListener('resize',fit);
+window.calcShow=()=>{fit();drawHist()};
 drawHist();draw();
 })();
