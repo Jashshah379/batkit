@@ -258,6 +258,10 @@ label.card.upload{margin:0;width:100%;height:100%;cursor:pointer;color:var(--tx)
 /* one family of line icons */
 .ic{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.26em;flex:none}
 .card i{color:var(--a)}.card i .ic,#home .card i .ic{width:23px;height:23px;vertical-align:0}#ckeys .ic{width:23px;height:23px;vertical-align:middle}
+/* solid colour per kind of tool, so tiles can be told apart at a glance */
+.card i[data-t],.upload i{color:#fff}.upload i{background:var(--a)}
+.card i[data-t=img]{background:#2f6fe4}.card i[data-t=pdf]{background:#d9660b}.card i[data-t=mark]{background:#8250df}.card i[data-t=chat]{background:#1a8f45}
+#home .card i .ic{stroke-width:2}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>

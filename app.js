@@ -148,6 +148,8 @@ function list(){$('list').innerHTML='';files.forEach((f,i)=>{const li=document.c
  $('list').append(li)})}
 // one set of line icons, drawn in the theme colour
 const ICONS={upload:'M12 16V4M7 9l5-5 5 5M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4',chat:'M4 5h16v11H9l-5 4zM8 9h8M8 12h5',bolt:'M13 3L5 14h6l-1 7 8-11h-6z',card:'M3 6h18v12H3zM6.5 15c.5-3 4.500-3 5 0M9 12a1.600 1.600 0 100-3.200 1.600 1.600 0 000 3.200M14 10h4M14 14h4',shrink:'M4 10h6V4M10 10L4 4M20 14h-6v6M14 14l6 6',swap:'M4 9a8 8 0 0114-3l2 2M20 3v5h-5M20 15a8 8 0 01-14 3l-2-2M4 21v-5h5',merge:'M8 8h12v12H8zM16 4H4v12M14 11v6M11 14h6',unlock:'M5 11h14v10H5zM8 11V7a4 4 0 017.700-1.500M12 15v2',photo:'M4 5h16v14H4zM4 17l5-5 4 4 3-3 4 4M15.500 9h.01',scissors:'M6 9a3 3 0 100-6 3 3 0 000 6M6 21a3 3 0 100-6 3 3 0 000 6M8.500 7.500L20 18M8.500 16.500L20 6',pages:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',squeeze:'M12 3v6M9 6l3 3 3-3M12 21v-6M9 18l3-3 3 3M4 12h16',drop:'M12 3s6 6.500 6 11a6 6 0 01-12 0c0-4.500 6-11 6-11z',export:'M13 3H5v18h14v-6M13 3l6 6M13 3v6h6M10 13h11M18 10l3 3-3 3',edit:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',scan:'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16',sign:'M3 17c3-1 6-11 8.500-10s-3 11-.500 11 3-5 4.500-5 .500 4 2.500 4 2-1 3-2M3 21h18',number:'M10 4L8 20M16 4l-2 16M5 9h15M4 15h15',files:'M3 6a1 1 0 011-1h5l2 3h9a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1z',gem:'M7 4h10l4 5-9 11L3 9zM3 9h18M8.500 9L12 20l3.500-11M8.500 9L10 4M15.500 9L14 4',calc:'M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',history:'M3 12a9 9 0 103-6.700L3 8M3 3v5h5M12 7v5l4 2',copy:'M9 9h11v11H9zM15 5V4H4v11h1',save:'M12 4v11M7 11l5 5 5-5M4 20h16',share:'M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2',print:'M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7z'};
+// tile colour says what kind of tool it is: blue pictures, orange PDF pages, purple marking and security
+const TONE={bolt:'img',shrink:'img',swap:'img',photo:'img',scan:'img',merge:'pdf',scissors:'pdf',pages:'pdf',squeeze:'pdf',export:'pdf',number:'pdf',card:'mark',unlock:'mark',drop:'mark',edit:'mark',sign:'mark',chat:'chat'};
 const icon=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
 const info={'Under 200 KB':['bolt','Preset for portals'],'KYC copy':['card','Preset: watermark'],'Compress images':['shrink','Smaller photos'],'Convert images':['swap','JPG, PNG, WebP'],'Merge PDFs':['merge','Join into one file'],'Unlock PDF':['unlock','Remove a password you know'],'Images to PDF':['photo','Photos into a PDF'],'Split PDF':['scissors','Pull out pages'],'Organise pages':['pages','Reorder, rotate, delete'],'Compress PDF':['squeeze','Shrink scans'],'Watermark':['drop','On PDFs and photos'],'PDF to images':['export','Save pages as JPG']};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return {}}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -164,10 +166,10 @@ function renderHome(){const u=store.get('uses'),names=Object.keys(info).sort((a,
  const grid=document.createElement('div');grid.className='grid';$('home').append(grid);
  const up='<label class="card upload" title="Pick any file"><i>'+icon('upload')+'</i><b>Pick any file</b><small>PDFs or images</small><input type="file" id="any" aria-label="Pick any file" multiple accept="application/pdf,image/*"></label>';
  for(const name of names){const wrap=document.createElement('div'),b=document.createElement('button');wrap.className='wrap';b.className='card';
-  b.innerHTML=`<i>${icon(info[name][0])}</i><b>${name}</b><small>${info[name][1]}</small>`;b.onclick=()=>openTool(name);
+  b.innerHTML=`<i data-t="${TONE[info[name][0]]}">${icon(info[name][0])}</i><b>${name}</b><small>${info[name][1]}</small>`;b.onclick=()=>openTool(name);
   wrap.append(b);grid.append(wrap)}
  const wa=document.createElement('div');wa.className='wrap';
- wa.innerHTML='<button class="card"><i>'+icon('chat')+'</i><b>WhatsApp chat</b><small>No need to save number</small></button>';
+ wa.innerHTML='<button class="card"><i data-t="chat">'+icon('chat')+'</i><b>WhatsApp chat</b><small>No need to save number</small></button>';
  wa.firstChild.onclick=()=>{const d=$('wa');d.showModal?d.showModal():d.setAttribute('open','');$('wanum').focus()};grid.prepend(wa);
  const pick=document.createElement('div');pick.className='wrap';pick.innerHTML=up;grid.prepend(pick);
  $('any').onchange=e=>suggest([...e.target.files])}
@@ -249,7 +251,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v63';
+const VERSION='v64';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
