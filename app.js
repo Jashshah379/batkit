@@ -21,12 +21,12 @@ async function image(file,type,qual,max){const i=await load(file);const k=max?Ma
  x.drawImage(i,0,0,c.width,c.height);return {blob:await blob(c,type,qual),w:c.width,h:c.height}}
 const named=(b,n)=>new File([b],n,{type:b.type});
 const pdfFile=async(doc,n)=>named(new Blob([await doc.save()],{type:'application/pdf'}),n);
-// a password-protected PDF gets a plain message and a button that takes it to Unlock PDF
+// a password-protected PDF gets a plain message and a button that takes it to Lock & unlock PDF
 let lockedFile=null;
 const lockedMsg=f=>f.name+' is password-protected. Unlock it first.';
 function isLocked(f,e){if(e.name!='PasswordException'&&!/is encrypted/i.test(e.message))return false;lockedFile=f;return true}
 function offerUnlock(){const f=lockedFile;if(!f)return;const b=document.createElement('button');b.type='button';b.className='go';b.innerHTML=icon('unlock')+' Unlock it now';
- b.onclick=()=>{openTool('Unlock PDF');files=[f];list()};$('msg').append(b)}
+ b.onclick=()=>{openTool('Lock & unlock PDF');files=[f];list()};$('msg').append(b)}
 function showLocked(f,e){if(!isLocked(f,e))return false;$('msg').textContent=lockedMsg(f);offerUnlock();return true}
 const damaged=f=>Error('Cannot open '+f.name+'. It may be damaged or not really a PDF.');
 const open=async f=>{try{const d=await PDFLib.PDFDocument.load(await f.arrayBuffer());d.getPageCount();return d}catch(e){throw isLocked(f,e)?Error(lockedMsg(f)):damaged(f)}};
@@ -63,12 +63,17 @@ const tools={
    const text=$('w').value.trim();if(!text)throw Error('Type the text to put on top.');
    const small=$('wsmall').checked;
    return seq(async f=>{if(isPdf(f))return markPdf(f,text);const m=await markImage(f,text);return small?under(m,200*1024):m})}},
- 'Unlock PDF':{accept:pdf,opts:'<input id="pw" type="password" placeholder="PDF password" autocomplete="off">',run:()=>seq(async f=>{
-   const m=await Module({locateFile:()=>'qpdf.wasm',noInitialRun:true,print:()=>{},printErr:()=>{}});
-   m.FS.writeFile('/in.pdf',new Uint8Array(await f.arrayBuffer()));
-   let code;try{code=m.callMain(['--password='+$('pw').value,'--decrypt','/in.pdf','/out.pdf'])}catch(e){code=e.status}
-   if(code!==0&&code!==3)throw Error('Could not unlock '+f.name+'. Check the password.');
-   return named(new Blob([m.FS.readFile('/out.pdf')],{type:pdf}),base(f)+'-unlocked.pdf')})},
+ 'Lock & unlock PDF':{accept:pdf,preview:lockShow,init:lockInit,opts:'<label>Do what<select id="lm"><option value="unlock">Unlock (remove a password)</option><option value="lock">Lock (add a password)</option></select></label><input id="pw" type="password" placeholder="PDF password" autocomplete="off"><input id="pw2" type="password" placeholder="Type the password again" autocomplete="off">',run:()=>{
+   const lock=$('lm').value=='lock',pw=$('pw').value;
+   if(lock&&!pw)throw Error('Type a password to lock with.');
+   if(lock&&pw!==$('pw2').value)throw Error('The two passwords do not match.');
+   return seq(async f=>{
+    const m=await Module({locateFile:()=>'qpdf.wasm',noInitialRun:true,print:()=>{},printErr:()=>{}});
+    m.FS.writeFile('/in.pdf',new Uint8Array(await f.arrayBuffer()));
+    const args=lock?['--encrypt',pw,pw,'256','--','/in.pdf','/out.pdf']:['--password='+pw,'--decrypt','/in.pdf','/out.pdf'];
+    let code;try{code=m.callMain(args)}catch(e){code=e.status}
+    if(code!==0&&code!==3)throw Error(lock?'Could not lock '+f.name+'. If it already has a password, unlock it first.':'Could not unlock '+f.name+'. Check the password.');
+    return named(new Blob([m.FS.readFile('/out.pdf')],{type:pdf}),base(f)+(lock?'-locked':'-unlocked')+'.pdf')})}},
  'Merge PDFs':{accept:pdf,run:async()=>{const d=await PDFLib.PDFDocument.create();
    for(const f of files){const s=await open(f);(await d.copyPages(s,s.getPageIndices())).forEach(p=>d.addPage(p))}
    return [await pdfFile(d,base(files[0])+'-merged.pdf')]}}
@@ -88,6 +93,11 @@ async function markShow(mine){const stage=$('wstage');stage.innerHTML='';markPag
   markPage=page;const c=document.createElement('canvas');c.id='wcanvas';c.width=page.width;c.height=page.height;stage.innerHTML='';stage.append(c);markDraw()}
  catch(e){if(mine==job&&!showLocked(f,e))$('msg').textContent='Cannot show a preview of '+f.name+'.'}}
 function markInit(){$('w').value=kycText();$('w').oninput=()=>{reset();markDraw()};$('wkyc').onclick=()=>{$('w').value=kycText();reset();markDraw()}}
+// a file that already has a password is set to unlock, any other to lock
+const lockFields=()=>{$('pw2').style.display=$('lm').value=='lock'?'':'none'};
+function lockInit(){$('lm').value='unlock';$('lm').onchange=lockFields;lockFields()}
+async function lockShow(mine){if(!files[0])return;
+ try{await need();const has=await locked(files[0]);if(mine!=job)return;$('lm').value=has?'unlock':'lock';lockFields()}catch(e){}}
 let failed=[];
 // the picture-only choices are hidden when every chosen file is a PDF
 function compressShow(){const onlyPdf=files.length>0&&files.every(isPdf);$('cimg').style.display=onlyPdf?'none':'';
@@ -160,7 +170,7 @@ const ICONS={upload:'M12 16V4M7 9l5-5 5 5M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4',
 // tile colour says what kind of tool it is: blue pictures, orange PDF pages, purple marking and security
 const TONE={bolt:'img',shrink:'img',swap:'img',photo:'img',scan:'img',merge:'pdf',scissors:'pdf',pages:'pdf',squeeze:'pdf',export:'pdf',number:'pdf',card:'mark',unlock:'mark',drop:'mark',edit:'mark',sign:'mark',chat:'chat'};
 const icon=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
-const info={'Compress':['shrink','Photos and PDFs, e.g. under 200 KB'],'Convert':['swap','Image formats, PDF to images'],'Merge PDFs':['merge','Join into one file'],'Unlock PDF':['unlock','Remove a password you know'],'Organise & split':['pages','Reorder, rotate, delete, split'],'Watermark & KYC':['drop','KYC copy or any text, with preview']};
+const info={'Compress':['shrink','Photos and PDFs, e.g. under 200 KB'],'Convert':['swap','Image formats, PDF to images'],'Merge PDFs':['merge','Join into one file'],'Lock & unlock PDF':['unlock','Add or remove a password'],'Organise & split':['pages','Reorder, rotate, delete, split'],'Watermark & KYC':['drop','KYC copy or any text, with preview']};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return {}}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let curName;
 function openTool(name){need().catch(()=>{});cur=tools[name];curName=name;files=[];pages=[];job++;$('run').disabled=false;reset();list();$('title').textContent=name;$('file').value='';$('file').accept=cur.accept;$('file').multiple=!cur.one;
@@ -202,7 +212,7 @@ async function suggest(picked){const hint=$('hint');if(!picked.length)return;hin
  try{await need();const pdfs=picked.filter(isPdf);
   if(pdfs.length&&pdfs.length<picked.length)note='Pick only PDFs or only images.';
   else if(pdfs.length){let n=0;for(const f of pdfs)if(await locked(f))n++;
-   if(n){names=['Unlock PDF'];note=n+' locked PDF(s). Unlock first.'}
+   if(n){names=['Lock & unlock PDF'];note=n+' locked PDF(s). Unlock first.'}
    else names=pdfs.length>1?['Merge PDFs','Compress','Watermark & KYC','Convert']:['Edit PDF','Organise & split','Compress','Sign or stamp','Page numbers','Watermark & KYC','Convert']}
   else names=['Compress','Convert','Photos to PDF','Watermark & KYC']}
  catch(e){note='Could not read that file.'}
@@ -260,7 +270,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v70';
+const VERSION='v71';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
