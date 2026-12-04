@@ -233,6 +233,8 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
 @media(max-width:899px) and (max-height:620px) and (orientation:portrait),(max-width:899px) and (max-height:500px) and (orientation:landscape){#rmain .ctrow select{margin-top:2px}}
 /* a tapped box shows only the cursor: the old value under it was hard to read */
 #rap input:focus::placeholder{color:transparent}
+#calc{position:relative}#cout{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#ccopy{position:absolute;right:0;z-index:2;width:auto;min-height:42px;padding:8px 18px;border-radius:999px;border:0;background:var(--a);color:#fff;font-size:16px;font-weight:600;box-shadow:0 4px 14px #0006}#ccopy[hidden]{display:none}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
