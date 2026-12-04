@@ -240,7 +240,11 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
  const ok=got.filter(fits);if(ok.length){files=cur.one?ok.slice(0,1):files.concat(ok);reset();list();thumbs()}
  if(ok.length<got.length)$('msg').textContent='Some files are the wrong type for this tool.'});
 // self-update: look for a new version on open, on return to the app and hourly; reload only when nothing would be lost
-const VERSION='v49';
+// a few seconds after opening, quietly save the PDF engines so tools also work offline
+const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
+if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
+ for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
+const VERSION='v50';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
@@ -260,5 +264,5 @@ $('hard').onclick=async()=>{const b=$('hard'),fail=()=>{b.disabled=false;b.textC
   await Promise.all(['./','index.html','app.js','tools.js','rap.js','calc.js','prices.json','sw.js','manifest.json','qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js','icon-180.png','icon-512.png']
    .map(async u=>{const r=await fetch(u,{cache:'reload'});if(!r.ok)throw 0;await r.arrayBuffer()}));
   if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.unregister()}
-  if(self.caches)for(const n of await caches.keys())if(/^(batkit|filekit)-v\d+$/.test(n))await caches.delete(n);
+  if(self.caches)for(const n of await caches.keys())if(/^(batkit|filekit)-(v\d+|libs-\d+)$/.test(n))await caches.delete(n);
   location.reload()}catch(e){fail()}};
