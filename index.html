@@ -192,6 +192,42 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
 @media(max-width:899px){#home label.pick{width:48px;height:30px;padding:0;margin-top:-32px;border-radius:999px}#home>.grid{margin-top:10px}}
 #rmain .step #less{width:auto;min-width:76px;padding:0 8px;font-size:13px;white-space:nowrap}#rmain .step #less.on{background:var(--a);border-color:var(--a);color:#fff;font-weight:700}
 #wa{width:min(92vw,380px);border:1px solid var(--ln);border-radius:20px;padding:16px;background:var(--card);color:var(--tx);margin-top:8vh}#wa::backdrop{background:#0008}#wa h2{margin:0 0 10px;font-size:18px}#wa input{width:100%;box-sizing:border-box;margin:0 0 8px;font-size:17px;background:var(--bg);color:var(--tx)}#wa small{color:var(--mu)}#wa p{margin:6px 0;min-height:0}#wa button{width:100%;margin:6px 0 0}
+/* other phone sizes: narrow edit buttons */
+@media(max-width:389px){#edmodes{gap:4px}#edmodes button{font-size:12px;padding:8px 1px}}
+/* short phones held upright: tighter rows so the price screen needs no scrolling */
+@media(max-width:899px) and (max-height:620px) and (orientation:portrait){
+ body:has(#rap:not([hidden])) header{display:none}
+ #rside{padding-bottom:2px}#rout{gap:4px}#rout>div,#rout>label{padding:1px 4px;border-radius:12px}#rout b{font-size:17px;line-height:22px}#rout input{min-height:22px;line-height:22px}
+ #rmain{gap:3px 8px}.picks small,#rmain>label{font-size:11px;line-height:14px}.picks small{margin:0 0 2px}
+ #rmain>label input,#rmain #w-sh button{height:34px;min-height:34px;margin-top:2px}
+ .p-co,.p-cl,#rmain>.two{padding:5px;border-radius:12px}.chips{gap:3px}#rmain .chips button{min-height:31px}
+ #rmain>.two{gap:4px}#rmain .step button,#rmain .quote button,#rmain .quote label span{min-height:34px}#rmain .two input{min-height:34px;height:34px}
+}
+/* phones held sideways: results or display on the left, buttons on the right */
+@media(max-width:899px) and (max-height:500px) and (orientation:landscape){
+ body{max-width:none;padding-left:calc(12px + env(safe-area-inset-left));padding-right:calc(12px + env(safe-area-inset-right))}
+ #home>.grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+ body:has(#rap:not([hidden])) header,body:has(#calc:not([hidden])) header{display:none}
+ #rap:not([hidden]){display:grid;grid-template-columns:minmax(150px,30%) minmax(0,1fr);gap:10px;align-items:start}
+ #rside{grid-column:1;grid-row:1;top:0;padding:0}#rmain{grid-column:2;grid-row:1}#rgridbox{display:none}
+ #rout{grid-template-columns:minmax(0,1fr)}
+ #calc:not([hidden]){display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:minmax(0,1fr) auto auto;column-gap:12px;height:calc(100dvh - 66px - env(safe-area-inset-bottom));min-height:240px}
+ #chist{grid-column:1;grid-row:1}#cexpr{grid-column:1;grid-row:2}#cout{grid-column:1;grid-row:3}
+ #ckeys{grid-column:2;grid-row:1/span 3;grid-auto-rows:minmax(0,1fr);grid-template-rows:repeat(5,minmax(0,1fr));min-height:0}#ckeys button{font-size:20px}
+ #calc.full #chist{grid-column:1/-1;grid-row:1/span 3}#calc.full #ckeys{grid-column:2;grid-row:3;grid-template-rows:38px;align-self:end}
+ #tabs{max-width:none}#tabs button{min-height:36px;padding:4px}body{padding-bottom:calc(52px + env(safe-area-inset-bottom))}
+ #rmain #w-co,#rmain #w-cl{grid-template-columns:repeat(11,minmax(0,1fr))}#rmain #w-cl button{font-size:11px;letter-spacing:-.3px}
+ .picks small,#rmain>label{font-size:11px;line-height:14px}#rmain>label input,#rmain #w-sh button{height:36px;min-height:36px;margin-top:2px}
+ #rmain{gap:4px 8px}.p-co,.p-cl,#rmain>.two{padding:5px}.chips{gap:3px}#rmain .chips button{min-height:34px}
+ #rmain>.two{gap:4px}#rmain .step button,#rmain .quote button,#rmain .quote label span,#rmain .two input{min-height:36px}
+ #calc:not([hidden]){height:calc(100dvh - 58px - env(safe-area-inset-bottom))}
+ #wa{margin-top:2vh;max-height:96vh}#wa small{display:none}#wa button{margin-top:4px;min-height:38px}
+}
+/* large phones held sideways get the wide layout, squeezed to their height */
+@media(min-width:900px) and (max-height:500px) and (pointer:coarse){
+ #calc:not([hidden]){min-height:0;height:calc(100dvh - 76px)}#ckeys{grid-auto-rows:min(60px,11vh)}#cout{min-height:44px}
+ #rgridbox{display:none}#rout b{font-size:18px!important}#rout input{font-size:18px!important}
+}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
