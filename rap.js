@@ -23,7 +23,7 @@ const pctShow=v=>{$('pc').value=(v>0?'+':'')+(v||0).toFixed(2)};
 // show two decimals without ever rounding away something that was typed
 const pad=id=>{const v=$(id).value.trim();if(/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(v))$(id).value=(+v).toFixed(2)};
 const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
-$('rap').innerHTML=`<div id="rmain"><label>Carat<input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"></label>
+$('rap').innerHTML=`<div id="rmain"><label>Carat<span class="ctrow"><input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"><select id="ctq" aria-label="Pick a size"><option value="" hidden>▾</option>${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}">${n} ct</option>`).join('')}</select></span></label>
 <div class="picks">${[['sh','Shape'],['co','Colour'],['cl','Clarity']].map(([i,t])=>`<div class="p-${i}"><small>${t}</small><div class="chips" id="w-${i}"></div></div>`).join('')}</div>
 <div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
 <div class="two"><div class="full"><span class="step"><input id="pc" aria-label="Percent" inputmode="decimal" autocomplete="off"><button type="button" data-step="-0.5" aria-label="Less">−</button><button type="button" data-step="0.5" aria-label="More">+</button><button type="button" id="less"></button></span></div>
@@ -142,6 +142,8 @@ const ctBox=$('ct');ctBox.value='1.00';
 ctBox.onfocus=()=>{ctBox.placeholder=ctBox.value;ctBox.value=''};
 ctBox.onblur=()=>{if(!ctBox.value)ctBox.value=ctBox.placeholder;pad('ct');calc()};
 pad('fx');
+// quick sizes: the list goes back to the arrow, so the same size can be picked again
+$('ctq').onchange=e=>{if(e.target.value){ctBox.value=(+e.target.value).toFixed(2);calc();flash()}e.target.value=''};
 $('rap').addEventListener('input',e=>{if(TARGETS.includes(e.target.id)||e.target.id=='qpct')return;if(e.target.id=='pc')exact=null;if(e.target.id=='fx'){fxMeta=e.target.value?{auto:false,at:Date.now()}:{};set('rapFx',fxMeta);fxInfo()}calc()});
 // quote for a buyer: the list price and percent stay out unless "show %" is ticked
 $('qshare').onclick=async()=>{const ct=+$('ct').value,rap=listPrice();if(!(ct>0&&rap))return;

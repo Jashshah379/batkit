@@ -228,6 +228,9 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
  #calc:not([hidden]){min-height:0;height:calc(100dvh - 76px)}#ckeys{grid-auto-rows:min(60px,11vh)}#cout{min-height:44px}
  #rgridbox{display:none}#rout b{font-size:18px!important}#rout input{font-size:18px!important}
 }
+.ctrow{display:flex;gap:6px;align-items:stretch}#rmain .ctrow input{flex:1;min-width:0;width:auto}#rmain .ctrow select{flex:none;width:44px;min-height:0;margin:4px 0 0;padding:0;text-align:center;text-align-last:center;appearance:none;-webkit-appearance:none;border:1px solid var(--ln);border-radius:12px;background:var(--card);color:var(--a);font-size:17px;text-transform:none;letter-spacing:0;cursor:pointer}
+@media(min-width:900px){#rmain .ctrow select{margin:6px 0}}
+@media(max-width:899px) and (max-height:620px) and (orientation:portrait),(max-width:899px) and (max-height:500px) and (orientation:landscape){#rmain .ctrow select{margin-top:2px}}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
