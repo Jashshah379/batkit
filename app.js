@@ -251,7 +251,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v64';
+const VERSION='v65';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
@@ -277,6 +277,9 @@ $('hard').onclick=async()=>{const b=$('hard'),fail=()=>{b.disabled=false;b.textC
 function toast(text){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.append(t)}
  t.textContent=text;t.hidden=false;clearTimeout(t.timer);t.timer=setTimeout(()=>t.hidden=true,3500)}
 try{if(sessionStorage.getItem('refreshed')){sessionStorage.removeItem('refreshed');toast('✓ Refreshed · '+VERSION)}}catch(e){}
+// the tab bar slides away while reading further down a page and returns on the way back
+{let last=0;addEventListener('scroll',()=>{const bar=document.getElementById('tabs'),max=document.documentElement.scrollHeight-innerHeight,y=Math.max(0,Math.min(scrollY,max));
+ if(y<=40)bar.classList.remove('away');else if(Math.abs(y-last)<8)return;else bar.classList.toggle('away',y>last);last=y},{passive:true})}
 // hidden hard refresh: hold the Calc tab
 {const key=document.querySelector('#tabs [data-tab=calc]');let timer,held=false,x,y;
  const stop=()=>clearTimeout(timer);

@@ -63,8 +63,13 @@ function knockout(src){const c=canvas(src.width,src.height),x=c.getContext('2d')
  const img=x.getImageData(0,0,c.width,c.height),d=img.data;
  for(let i=0;i<d.length;i+=4){const l=(d[i]*299+d[i+1]*587+d[i+2]*114)/1000;if(l>170)d[i+3]=0;else if(l>130)d[i+3]=d[i+3]*(170-l)/40}
  x.putImageData(img,0,0);return c}
+// size follows the longer side, so turning the signature does not make it bigger or smaller
+const sigWidth=()=>$('sgs').value*Math.min(1,sig.width/sig.height);
+async function keepSig(){try{await (await caches.open('batkit-private')).put(SIG,new Response(await blob(sig,'image/png')))}catch(e){}}
+function turnSig(){if(!sig)return $('msg').textContent='Add your signature or stamp picture first.';
+ const c=canvas(sig.height,sig.width),x=c.getContext('2d');x.translate(c.width,0);x.rotate(Math.PI/2);x.drawImage(sig,0,0);sig=c;reset();mark();keepSig()}
 function mark(){const m=$('sigmark');if(!m)return;m.hidden=!sig;if(!sig)return;
- m.src=knockout(sig).toDataURL();Object.assign(m.style,{left:spot.x*100+'%',top:spot.y*100+'%',width:$('sgs').value+'%'})}
+ m.src=knockout(sig).toDataURL();Object.assign(m.style,{left:spot.x*100+'%',top:spot.y*100+'%',width:sigWidth()+'%'})}
 async function signDraw(mine){const stage=$('sgstage');stage.innerHTML='';if(!files[0])return;
  try{await need();const d=await pdfjsLib.getDocument({data:await files[0].arrayBuffer(),isEvalSupported:false}).promise;
   if(mine!=job)return d.destroy();
@@ -81,14 +86,15 @@ async function signInit(){
  try{const r=await (await caches.open('batkit-private')).match(SIG);if(r)sig=await sigFrom(await r.blob())}catch(e){}
  $('sgf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{sig=await sigFrom(f);reset();mark();
-   try{await (await caches.open('batkit-private')).put(SIG,new Response(await blob(sig,'image/png')))}catch(x){}
+   await keepSig();
    $('msg').textContent='Saved on this device. Tap the page to place it.'}catch(x){$('msg').textContent=x.message}};
+ $('sgturn').onclick=turnSig;
  $('sgforget').onclick=async()=>{sig=null;reset();mark();try{await (await caches.open('batkit-private')).delete(SIG)}catch(e){}$('msg').textContent='Signature removed from this device.'};
  $('sgs').oninput=$('sgw').onchange=()=>{reset();mark()};$('sgp').onchange=()=>{reset();thumbs()};
  mark()}
 async function signRun(){if(!sig)throw Error('Add your signature or stamp picture first.');
  const d=await open(files[0]),png=await d.embedPng(await toBytes(knockout(sig),'image/png')),all=d.getPages(),which=$('sgp').value;
- for(const p of which=='all'?all:[all[(+which||all.length)-1]]){const v=view(p),w=v.W*$('sgs').value/100,h=w*sig.height/sig.width;
+ for(const p of which=='all'?all:[all[(+which||all.length)-1]]){const v=view(p),w=v.W*sigWidth()/100,h=w*sig.height/sig.width;
   p.drawImage(png,{...v.at(spot.x*v.W-w/2,v.H-spot.y*v.H-h/2),width:w,height:h})}
  return [await pdfFile(d,base(files[0])+'-signed.pdf')]}
 
@@ -164,7 +170,7 @@ async function editRun(){if(!edit.marks.length)throw Error('Add something to the
 Object.assign(tools,{
  'Edit PDF':{accept:'application/pdf',one:true,preview:editDraw,init:editInit,run:editRun,opts:'<div id="edmodes"></div><input id="edt" placeholder="Text to add, then tap the page" autocomplete="off"><div class="two"><label>Size<select id="eds"><option value="9">Small</option><option value="12" selected>Medium</option><option value="18">Large</option></select></label><label>Page<select id="edp"></select></label></div><div id="edstage" class="stage"></div><button type="button" id="edundo">↶ Undo</button><label class="check"><input type="checkbox" id="edf" checked>Make white-out permanent (page becomes a picture)</label>'},
  'Scan to PDF':{accept:'image/*',preview:scanPreview,run:scanRun,opts:'<label>Look<select id="scm"><option value="bw">Black and white</option><option value="grey">Grey</option><option value="colour">Colour</option></select></label><p>Take or choose photos, then drag the corners to crop. Crop is a rectangle; it does not straighten a tilted photo.</p><div id="scans"></div>'},
- 'Sign or stamp':{accept:'application/pdf',one:true,preview:signDraw,init:signInit,run:signRun,opts:'<div class="row"><label>Signature / stamp picture<input type="file" id="sgf" accept="image/*"></label><button id="sgforget">Forget it</button></div><label class="check"><input type="checkbox" id="sgw" checked>Remove white background</label><label>Size<input type="range" id="sgs" min="8" max="70" value="25"></label><label>Page<select id="sgp"></select></label><div class="stage" id="sgstage"></div>'},
+ 'Sign or stamp':{accept:'application/pdf',one:true,preview:signDraw,init:signInit,run:signRun,opts:'<div class="row"><label>Signature / stamp picture<input type="file" id="sgf" accept="image/*"></label><button id="sgforget">Forget it</button></div><button type="button" id="sgturn">⟳ Rotate signature</button><label class="check"><input type="checkbox" id="sgw" checked>Remove white background</label><label>Size<input type="range" id="sgs" min="8" max="70" value="25"></label><label>Page<select id="sgp"></select></label><div class="stage" id="sgstage"></div>'},
  'Page numbers':{accept:'application/pdf',one:true,run:numberRun,opts:'<label>Style<select id="pnf"><option value="n">1</option><option value="of">Page 1 of 10</option></select></label><label>Position<select id="pnp"><option value="bottom">Bottom centre</option><option value="right">Bottom right</option><option value="top">Top centre</option></select></label><label>Start at<input id="pnstart" inputmode="numeric" value="1"></label>'}
 });
 Object.assign(info,{'Edit PDF':['edit','Text, white-out, ticks'],'Scan to PDF':['scan','Photos to clean pages'],'Sign or stamp':['sign','Add signature to PDF'],'Page numbers':['number','Number every page']});
