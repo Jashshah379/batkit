@@ -15,9 +15,15 @@ const group=n=>{const [a,b]=n.split('.');return (a.startsWith('-')?'-':'')+Numbe
 const show=e=>e.replace(/\d+(\.\d*)?/g,group).replace(/-/g,'−');
 const plain=v=>{const s=String(+v.toPrecision(12));return s.includes('e')?v.toFixed(10).replace(/\.?0+$/,''):s};
 
+// numbers and signs; a minus at the start or straight after a sign belongs to the number
+function tokens(e){const out=[];let minus='';
+ for(const x of e.match(/\d+\.?\d*%?|\.\d+%?|[+\-×÷]/g)||[]){
+  if(x=='-'&&!minus&&(!out.length||OPS.includes(out[out.length-1])))minus='-';
+  else{out.push(minus+x);minus=''}}
+ return out}
 // × and ÷ before + and −. As on a phone, 200+10% means 200 plus 10% of 200
 function value(e){
- const t=e.replace(/[+\-×÷]$/,'').match(/(?<![\d.%])-?(\d+\.?\d*|\.\d+)%?|[+\-×÷]/g);if(!t)return null;
+ const t=tokens(e.replace(/[+\-×÷]$/,''));if(!t.length)return null;
  const num=s=>parseFloat(s),pc=s=>s.endsWith('%');
  let total=0,sign=1,term=pc(t[0])?num(t[0])/100:num(t[0]),lone=pc(t[0]),first=true;
  const close=()=>{total=first?sign*term:total+sign*(lone?total*term:term);first=false};
@@ -39,8 +45,8 @@ function draw(note){const v=value(expr);
  $('cexpr').textContent=!note&&!done&&/[+\-×÷%]/.test(expr.slice(1))&&Number.isFinite(v)?'= '+show(plain(v)):'';
  $('cout').style.fontSize=`clamp(22px,${Math.min(15,150/Math.max(1,$('cout').textContent.length))}vw,56px)`}
 // put an old result into the sum
-function use(r){if(done||!expr)expr=r;else if(OPS.includes(expr.at(-1)))expr+=r;else expr=r;done=false;draw()}
-const last=()=>expr.match(/(?<![\d.%])-?[\d.]*%?$/)?.[0]??'';
+function use(r){if(done||!expr)expr=r;else if(OPS.includes(expr.slice(-1)))expr+=r;else expr=r;done=false;draw()}
+const last=()=>{const m=expr.match(/-?[\d.]*%?$/)[0];return m[0]=='-'&&/[\d.%]/.test(expr.charAt(expr.length-m.length-1))?m.slice(1):m};
 
 function press(k){
  if(/^[\d.]$/.test(k)){if(done){expr='';done=false}const n=last();

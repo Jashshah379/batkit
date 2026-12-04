@@ -86,7 +86,7 @@ const tools={
    const s=await open(files[0]),res=[];
    for(const g of ranges($('r').value,s.getPageCount())){const d=await PDFLib.PDFDocument.create();
     (await d.copyPages(s,g)).forEach(p=>d.addPage(p));
-    res.push(await pdfFile(d,`${base(files[0])}-p${g[0]+1}${g.length>1?'-'+(g.at(-1)+1):''}.pdf`))}
+    res.push(await pdfFile(d,`${base(files[0])}-p${g[0]+1}${g.length>1?'-'+(g[g.length-1]+1):''}.pdf`))}
    return res}},
  'PDF to images':{accept:pdf,one:true,run:async()=>{const res=[];
    await render(files[0],2,'image/jpeg',.9,(b,n)=>res.push(named(b,`${base(files[0])}-${n}.jpg`)));return res}},
@@ -164,7 +164,7 @@ function renderHome(){const u=store.get('uses'),names=Object.keys(info).sort((a,
   wrap.append(b);grid.append(wrap)}
  const wa=document.createElement('div');wa.className='wrap';
  wa.innerHTML='<button class="card"><i>💬</i><b>WhatsApp chat</b><small>No need to save number</small></button>';
- wa.firstChild.onclick=()=>{$('wa').showModal();$('wanum').focus()};grid.prepend(wa);
+ wa.firstChild.onclick=()=>{const d=$('wa');d.showModal?d.showModal():d.setAttribute('open','');$('wanum').focus()};grid.prepend(wa);
  $('any').onchange=e=>suggest([...e.target.files])}
 // a number typed or pasted any common way -> digits with country code; a bare 10-digit number is Indian
 function waNumber(text){const t=text.trim();let d=t.replace(/\D/g,'');
@@ -244,7 +244,7 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v54';
+const VERSION='v55';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
