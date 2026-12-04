@@ -59,7 +59,7 @@ async function fxFetch(force){
  catch(e){if(force)fxInfo('Could not get the rate. Check your internet.')}
  finally{$('fxget').disabled=false}}
 
-const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','fx'];
+const SHAPE={R:'Round',P:'Fancy',C:'Parcel'},KEEP=['sh','co','cl','ct','fx'];
 // a typed price is kept exactly; the percent box shows it rounded to two decimals
 const TARGETS=['tper','ttot','tinr'];let exact=null;
 const pctText=p=>`${p<0?'-':'+'}${Math.abs(p).toFixed(2)}%`;
@@ -137,8 +137,8 @@ for(const id of TARGETS){const el=$(id);
  el.onfocus=()=>{el.placeholder=el.value;el.value=''};
  el.oninput=()=>fromTarget(id);el.onblur=()=>calc()}
 for(const id of ['ct','fx'])$(id).addEventListener('change',()=>pad(id));
-// every visit starts at 1.00 ct; tapping the box empties it, and leaving it empty puts the old size back
-const ctBox=$('ct');ctBox.value='1.00';
+// the size stays as last left (1.00 the first time); leaving the box empty puts the old size back
+const ctBox=$('ct');if(!ctBox.value)ctBox.value='1.00';
 // tapping keeps the number there to edit; if it is left empty, the old one comes back
 ctBox.onfocus=()=>{ctBox.placeholder=ctBox.value};
 ctBox.onblur=()=>{if(!ctBox.value)ctBox.value=ctBox.placeholder;pad('ct');calc()};
