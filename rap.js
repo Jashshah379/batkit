@@ -164,5 +164,13 @@ for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{const ta
  // tapping Files again (so a double tap from anywhere) goes back to the home screen
  if(tab=='files'&&b.classList.contains('on')&&!$('tool').hidden&&!$('back').disabled)$('back').click();
  $('rap').hidden=!rap;$('files').hidden=tab!='files';$('calc').hidden=tab!='calc';if(tab=='calc')calcShow();for(const o of document.querySelectorAll('#tabs button'))o.classList.toggle('on',o==b);scrollTo(0,0);set('tab',b.dataset.tab);if(rap){calc();fxInfo();fxFetch()}};
+// keyboard: Tab moves between Files, Price and Calc. On Price a colour letter picks that colour, V steps through clarities
+addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]'))return;
+ if(e.key=='Tab'){const t=[...document.querySelectorAll('#tabs button')],i=t.findIndex(b=>b.classList.contains('on'));
+  e.preventDefault();document.activeElement?.blur();t[(i+(e.shiftKey?t.length-1:1))%t.length].click();return}
+ if($('rap').hidden||e.key.length!=1)return;
+ const k=e.key.toUpperCase(),c=COL.indexOf(k);
+ if(c>=0){e.preventDefault();$('w-co').children[c].click()}
+ else if(k=='V'){e.preventDefault();const n=CLA.length;$('w-cl').children[($('cl').selectedIndex+(e.shiftKey?n-1:1))%n].click()}});
 if(['rap','calc'].includes(get('tab')))document.querySelector(`#tabs [data-tab=${get('tab')}]`).click();
 })();

@@ -238,6 +238,8 @@ label.check{display:flex;gap:10px;align-items:center}label.check input{width:22p
 /* a narrow window on a computer, such as the menu bar app: room at the top and smaller tiles */
 @media(max-width:899px) and (hover:hover) and (pointer:fine){
  body{padding-top:14px}
+ /* the price screen has to fit the menu bar window without scrolling */
+ body:has(#rap:not([hidden])){padding-top:8px;overflow:hidden}body:has(#rap:not([hidden])) header{display:none}
  #home>.grid{gap:8px}#home .card{min-height:0;height:100%;padding:10px 4px;gap:5px}#home .card i{width:30px;height:30px;font-size:17px;border-radius:9px;margin:0 auto;display:flex;align-items:center;justify-content:center}#home .card b{font-size:12px;line-height:1.25}
 }
 </style></head><body>
