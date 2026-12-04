@@ -139,7 +139,8 @@ for(const id of TARGETS){const el=$(id);
 for(const id of ['ct','fx'])$(id).addEventListener('change',()=>pad(id));
 // every visit starts at 1.00 ct; tapping the box empties it, and leaving it empty puts the old size back
 const ctBox=$('ct');ctBox.value='1.00';
-ctBox.onfocus=()=>{ctBox.placeholder=ctBox.value;ctBox.value=''};
+// tapping keeps the number there to edit; if it is left empty, the old one comes back
+ctBox.onfocus=()=>{ctBox.placeholder=ctBox.value};
 ctBox.onblur=()=>{if(!ctBox.value)ctBox.value=ctBox.placeholder;pad('ct');calc()};
 pad('fx');
 // quick sizes: the list goes back to the arrow, so the same size can be picked again
