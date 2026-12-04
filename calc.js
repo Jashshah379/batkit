@@ -84,6 +84,14 @@ function fit(){const el=$('calc'),s=el.style;s.height=s.marginBottom='';if(el.hi
  if(h<430)return;s.height=h+'px';
  s.marginBottom=Math.min(0,innerHeight-bar+8-parseFloat(getComputedStyle(document.body).paddingBottom))+'px'}
 addEventListener('resize',fit);
+// the calculator stays put under a finger: only the history moves. iPhones bounce the whole page unless the drag is stopped
+let lastY=0;
+addEventListener('touchstart',e=>{lastY=e.touches[0].clientY},{passive:true});
+addEventListener('touchmove',e=>{if($('calc').hidden||document.querySelector('dialog[open]')||document.documentElement.scrollHeight-innerHeight>12)return;
+ const y=e.touches[0].clientY,down=y>lastY,h=$('chist');lastY=y;
+ // inside the history, let it scroll until it reaches an end
+ if(h.contains(e.target)&&(down?h.scrollTop>0:h.scrollTop+h.clientHeight<h.scrollHeight-1))return;
+ if(e.cancelable)e.preventDefault()},{passive:false});
 window.calcShow=()=>{fit();drawHist()};
 drawHist();draw();
 })();

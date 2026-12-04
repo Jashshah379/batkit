@@ -264,6 +264,8 @@ label.card.upload{margin:0;width:100%;height:100%;cursor:pointer;color:var(--tx)
 #home .card i .ic{stroke-width:2}
 @media(max-width:899px){#tabs{transition:transform .22s ease-out}#tabs.away{transform:translateY(105%)}}
 #sgturn{width:100%}
+html:has(#calc:not([hidden])),html:has(#calc:not([hidden])) body{overscroll-behavior:none}
+#chist{overscroll-behavior:contain;touch-action:pan-y}#ckeys,#cout,#cexpr{touch-action:none}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
