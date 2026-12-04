@@ -3,8 +3,8 @@
 const $=id=>document.getElementById(id);
 const read=()=>{try{const h=JSON.parse(localStorage.getItem('calcHist'));return Array.isArray(h)?h:[]}catch(e){return []}};
 let hist=read(),expr='',done=false; // expr: plain numbers with + - × ÷ and %
-const OPS='+-×÷',KEYS=[['AC','ac','fn'],['+/−','neg','fn'],['%','%','fn'],['←','back','fn'],['⧉','copy','fn'],
- ['7'],['8'],['9'],['÷','÷','op'],['🗑','clear','fn'],['4'],['5'],['6'],['×','×','op'],['☰','full','fn'],
+const OPS='+-×÷',KEYS=[['AC','ac','fn'],['+/−','neg','fn'],['%','%','fn'],['←','back','fn'],[icon('copy'),'copy','fn'],
+ ['7'],['8'],['9'],['÷','÷','op'],[icon('trash'),'clear','fn'],['4'],['5'],['6'],['×','×','op'],[icon('history'),'full','fn'],
  ['1'],['2'],['3'],['−','-','op'],['=','=','op eq'],['0','0','zero'],['.'],['+','+','op']];
 const LABEL={ac:'All clear',neg:'Change sign',back:'Delete',copy:'Copy result',clear:'Clear history',full:'Show more history'};
 $('calc').innerHTML='<div id="chist"></div><div id="cexpr"></div><div id="cout">0</div><div id="ckeys">'+
@@ -66,7 +66,7 @@ function press(k){
  draw()}
 // tapping the big number offers to copy it; tapping anywhere else puts the offer away
 const bubble=document.createElement('button');bubble.type='button';bubble.id='ccopy';bubble.hidden=true;$('calc').append(bubble);
-$('cout').onclick=()=>{if(!Number.isFinite(value(expr)))return;bubble.textContent='⧉ Copy';bubble.hidden=false;
+$('cout').onclick=()=>{if(!Number.isFinite(value(expr)))return;bubble.textContent='Copy';bubble.hidden=false;
  $('cexpr').textContent='';const above=$('cexpr').offsetHeight?$('cexpr'):$('cout');
  bubble.style.top=Math.max(0,above.offsetTop-bubble.offsetHeight-2)+'px'};
 bubble.onclick=()=>{navigator.clipboard?.writeText(plain(value(expr))).then(()=>{bubble.textContent='Copied ✓'},()=>{});setTimeout(()=>bubble.hidden=true,700)};

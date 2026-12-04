@@ -255,15 +255,18 @@ label.card.upload{margin:0;width:100%;height:100%;cursor:pointer;color:var(--tx)
 @media(min-width:900px){#home label.card.upload{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;gap:3px;padding:12px 14px;line-height:normal}}
 /* a label does not pick up the button's padding and text size by itself */
 @media(max-width:899px){#home label.card.upload{padding:10px 4px;line-height:normal}}
+/* one family of line icons */
+.ic{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.26em;flex:none}
+.card i{color:var(--a)}.card i .ic,#home .card i .ic{width:23px;height:23px;vertical-align:0}#ckeys .ic{width:23px;height:23px;vertical-align:middle}
 </style></head><body>
 <header><h1>BatKit</h1><button id="hard" aria-label="Hard refresh">⟳</button></header><button id="update" class="go" hidden>Update ready. Tap to reload</button>
 <div id="files"><input id="search" type="search" placeholder="Search tools  ( / )" aria-label="Search tools"><div id="home"></div>
 <div id="tool" hidden><button id="back">‹ All tools</button><h2 id="title"></h2>
 <label class="pick">＋ Choose files<input type="file" id="file"></label><ul id="list"></ul><div id="opts"></div>
-<button class="go" id="run">Start</button><div id="msg"></div><div id="done" hidden><input id="newname" aria-label="New file name" autocomplete="off"><button class="go" id="save">⬇ Save</button><button class="go" id="share">↗ Share</button><button class="go" id="print">🖨 Print</button></div></div>
+<button class="go" id="run">Start</button><div id="msg"></div><div id="done" hidden><input id="newname" aria-label="New file name" autocomplete="off"><button class="go" id="save"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg> Save</button><button class="go" id="share"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg> Share</button><button class="go" id="print"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7z"/></svg> Print</button></div></div>
 </div><div id="rap" hidden></div><div id="calc" hidden></div>
-<nav id="tabs"><button data-tab="files" class="on">🗂️ Files</button><button data-tab="rap">💎 Price</button><button data-tab="calc">🧮 Calc</button></nav>
-<dialog id="wa" aria-labelledby="watitle"><form id="waform" novalidate><h2 id="watitle">💬 WhatsApp chat</h2>
+<nav id="tabs"><button data-tab="files" class="on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 011-1h5l2 3h9a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1z"/></svg> Files</button><button data-tab="rap"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10l4 5-9 11L3 9zM3 9h18M8.500 9L12 20l3.500-11M8.500 9L10 4M15.500 9L14 4"/></svg> Price</button><button data-tab="calc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg> Calc</button></nav>
+<dialog id="wa" aria-labelledby="watitle"><form id="waform" novalidate><h2 id="watitle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/></svg> WhatsApp chat</h2>
 <input id="wanum" type="tel" aria-label="Phone number" placeholder="Phone number" autocomplete="off">
 <input id="wamsg" aria-label="Message" placeholder="Message (optional)" autocomplete="off">
 <small>10-digit numbers are taken as India (+91). For others, start with + and the country code.</small>

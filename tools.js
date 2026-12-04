@@ -167,7 +167,7 @@ Object.assign(tools,{
  'Sign or stamp':{accept:'application/pdf',one:true,preview:signDraw,init:signInit,run:signRun,opts:'<div class="row"><label>Signature / stamp picture<input type="file" id="sgf" accept="image/*"></label><button id="sgforget">Forget it</button></div><label class="check"><input type="checkbox" id="sgw" checked>Remove white background</label><label>Size<input type="range" id="sgs" min="8" max="70" value="25"></label><label>Page<select id="sgp"></select></label><div class="stage" id="sgstage"></div>'},
  'Page numbers':{accept:'application/pdf',one:true,run:numberRun,opts:'<label>Style<select id="pnf"><option value="n">1</option><option value="of">Page 1 of 10</option></select></label><label>Position<select id="pnp"><option value="bottom">Bottom centre</option><option value="right">Bottom right</option><option value="top">Top centre</option></select></label><label>Start at<input id="pnstart" inputmode="numeric" value="1"></label>'}
 });
-Object.assign(info,{'Edit PDF':['📝','Text, white-out, ticks'],'Scan to PDF':['📷','Photos to clean pages'],'Sign or stamp':['✍️','Add signature to PDF'],'Page numbers':['🔢','Number every page']});
+Object.assign(info,{'Edit PDF':['edit','Text, white-out, ticks'],'Scan to PDF':['scan','Photos to clean pages'],'Sign or stamp':['sign','Add signature to PDF'],'Page numbers':['number','Number every page']});
 
 const plain=openTool;
 openTool=name=>{plain(name);tools[name].init?.()};

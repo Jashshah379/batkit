@@ -28,7 +28,7 @@ $('rap').innerHTML=`<div id="rmain"><label>Carat<span class="ctrow"><input id="c
 <div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
 <div class="two"><div class="full"><span class="step"><input id="pc" aria-label="Percent" inputmode="decimal" autocomplete="off"><button type="button" data-step="-0.5" aria-label="Less">−</button><button type="button" data-step="0.5" aria-label="More">+</button><button type="button" id="less"></button></span></div>
 <label class="rate">₹/$<span class="step"><input id="fx" inputmode="decimal" placeholder="Today's rate" autocomplete="off"><button type="button" id="fxget" aria-label="Refresh rate">⟳</button></span></label>
-<div class="quote"><button type="button" id="qshare" aria-label="Share quote" title="Share quote">↗</button></div></div>
+<div class="quote"><button type="button" id="qshare" aria-label="Share quote" title="Share quote"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg></button></div></div>
 <p id="fxinfo" class="warn" role="status"></p>
 </div><div id="rside"><div id="rout"><p id="rnote" role="status"></p><div><small>List/ct</small><b id="rlist"></b></div>${[['tper','Price/ct'],['ttot','Total'],['tinr','INR']].map(([i,t])=>`<label>${t}<input id="${i}" inputmode="decimal" autocomplete="off"></label>`).join('')}</div></div>
 <div id="rgridbox"><h4 id="rgtitle"></h4><table id="rgrid"></table></div>`;
