@@ -67,8 +67,9 @@ function press(k){
 // tapping the big number offers to copy it; tapping anywhere else puts the offer away
 const bubble=document.createElement('button');bubble.type='button';bubble.id='ccopy';bubble.hidden=true;$('calc').append(bubble);
 $('cout').onclick=()=>{if(!Number.isFinite(value(expr)))return;bubble.textContent='⧉ Copy';bubble.hidden=false;
- bubble.style.top=Math.max(0,$('cout').offsetTop-bubble.offsetHeight-4)+'px'};
-bubble.onclick=()=>{press('copy');bubble.textContent='Copied ✓';setTimeout(()=>bubble.hidden=true,700)};
+ $('cexpr').textContent='';const above=$('cexpr').offsetHeight?$('cexpr'):$('cout');
+ bubble.style.top=Math.max(0,above.offsetTop-bubble.offsetHeight-2)+'px'};
+bubble.onclick=()=>{navigator.clipboard?.writeText(plain(value(expr))).then(()=>{bubble.textContent='Copied ✓'},()=>{});setTimeout(()=>bubble.hidden=true,700)};
 addEventListener('pointerdown',e=>{if(e.target!==bubble&&e.target!==$('cout'))bubble.hidden=true});
 addEventListener('keydown',()=>bubble.hidden=true);
 $('ckeys').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(k)press(k)};
