@@ -173,5 +173,62 @@ addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||document.query
  const k=e.key.toUpperCase(),c=COL.indexOf(k);
  if(c>=0){e.preventDefault();$('w-co').children[c].click()}
  else if(k=='V'){e.preventDefault();const n=CLA.length;$('w-cl').children[($('cl').selectedIndex+(e.shiftKey?n-1:1))%n].click()}});
+// hold (or tap the List/ct box) on the prices: a sheet slides up with a slider for the percent and bar charts of the price
+(()=>{const st=document.createElement('style');st.textContent=`#psh{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:#0006;opacity:0;transition:opacity .2s}#psh.on{opacity:1}
+#psh>div{width:min(560px,100%);max-height:84vh;overflow:auto;background:var(--bg);border-radius:22px 22px 0 0;padding:8px 16px calc(18px + env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .28s cubic-bezier(.2,.8,.2,1);box-shadow:0 -8px 30px #0003}#psh.on>div{transform:none}
+#psh .grab{width:42px;height:5px;border-radius:3px;background:var(--ln);margin:2px auto 10px;filter:contrast(.5)}#psh h3{margin:0 0 2px;font-size:17px}#psh .sub{color:var(--mu);font-size:13px;margin-bottom:10px}
+#psh .tabs{display:flex;gap:4px;background:var(--soft);border-radius:12px;padding:3px;margin-bottom:12px}#psh .tabs button{flex:1;margin:0;min-height:34px;border:0;border-radius:9px;background:none;color:var(--tx);font-size:14px}#psh .tabs button.on{background:var(--card);color:var(--a);font-weight:700;box-shadow:0 1px 3px #0002}
+#psh .big{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin-bottom:12px}#psh .big div{background:var(--card);border-radius:12px;padding:8px 2px}#psh .big small{display:block;color:var(--mu);font-size:11px}#psh .big b{font-size:16px;font-variant-numeric:tabular-nums}
+#psh .pill{text-align:center;font-size:34px;font-weight:800;color:var(--a);font-variant-numeric:tabular-nums;margin:4px 0}#psh input[type=range]{width:100%;height:40px;margin:0;accent-color:var(--a);padding:0;border:0;background:none}
+#psh .pre{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}#psh .pre button{width:auto;flex:none;margin:0;min-height:34px;padding:0 14px;border-radius:17px;font-size:14px}#psh .pre button.on{background:var(--a);color:#fff}
+#psh .bars{display:flex;align-items:flex-end;gap:5px;height:170px;overflow-x:auto;padding-top:22px}#psh .bars button{flex:1 0 34px;margin:0;padding:0;border:0;background:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px;color:var(--mu)}
+#psh .bars i{display:block;width:100%;border-radius:7px 7px 3px 3px;background:var(--soft);min-height:4px;transition:height .25s}#psh .bars .on i{background:var(--a)}#psh .bars .on{color:var(--tx);font-weight:700}#psh .bars em{font-style:normal;font-size:10px;font-variant-numeric:tabular-nums;margin-bottom:3px;white-space:nowrap}#psh .bars span{margin-top:4px;font-size:12px}
+#psh .note{color:var(--mu);font-size:12px;text-align:center;margin-top:10px}@media(prefers-reduced-motion:reduce){#psh,#psh>div,#psh .bars i{transition:none}}`;document.head.append(st)})();
+let sheet=null,tab='pct';
+const curPct=()=>exact?.key==stoneKey()?exact.pct:pctValue();
+const compact=v=>v>=10000?(v/1000).toFixed(1)+'k':v>=1000?(v/1000).toFixed(2).replace(/0$/,'')+'k':Math.round(v);
+function sheetBody(){const sh=$('sh').value,ct=+$('ct').value,co=$('co').value,cl=$('cl').value,rap=listPrice(),pct=curPct(),keep=1-less/100;
+ const per=rap*(1+pct/100),net=per*ct*keep,fx=+$('fx').value||0;
+ const at=v=>v==null?null:v*(1+pct/100);
+ let main='';
+ if(tab=='pct'){main=`<div class="pill" id="pv">${pctText(pct)}</div><input type="range" id="prange" min="-90" max="30" step="0.5" value="${Math.max(-90,Math.min(30,Math.round(pct*2)/2))}" aria-label="Percent to list">
+  <div class="pre">${[-30,-40,-50,-55,-60,-65,-70].map(v=>`<button type="button" data-p="${v}" class="${Math.abs(pct-v)<.01?'on':''}">${v}</button>`).join('')}</div>`}
+ else{let items,sel,hint;
+  if(tab=='cl'){items=CLA.map(k=>({l:k,v:at(price(sh,ct,co,k)),pick:()=>{$('cl').value=k}}));sel=CLA.indexOf(cl);hint=`Price per ct for each clarity, colour ${co}`}
+  else if(tab=='co'){items=COL.map(k=>({l:k,v:at(price(sh,ct,k,cl)),pick:()=>{$('co').value=k}}));sel=COL.indexOf(co);hint=`Price per ct for each colour, clarity ${cl}`}
+  else{const bl=(list?.blocks||[]).filter(b=>b.shape==sh).sort((a,b)=>a.lo-b.lo);items=bl.map(b=>({l:b.lo.toFixed(2),v:at(price(sh,b.lo,co,cl)),pick:()=>{$('ct').value=b.lo.toFixed(2)}}));sel=bl.findIndex(b=>ct>=b.lo-1e-6&&ct<=b.hi+1e-6);hint=`Price per ct by size band, ${co} ${cl}`}
+  const top=Math.max(...items.map(i=>i.v||0),1);
+  main=`<div class="bars">${items.map((i,n)=>`<button type="button" data-n="${n}" class="${n==sel?'on':''}" ${i.v==null?'disabled':''}><em>${i.v==null?'–':'$'+compact(i.v)}</em><i style="height:${i.v==null?4:Math.max(6,Math.round(i.v/top*118))}px"></i><span>${i.l}</span></button>`).join('')}</div><p class="note">${hint} · after ${pctText(pct)}. Tap a bar to pick it.</p>`;
+  sheet._items=items}
+ sheet.querySelector('.body').innerHTML=`<div class="big"><div><small>List/ct</small><b>${rap?usd(rap):'—'}</b></div><div><small>Price/ct</small><b>${usd(per)}</b></div><div><small>Total</small><b>${usd(net)}</b></div></div>${fx?`<div class="note" style="margin:-4px 0 10px">INR ${inr(net*fx)}</div>`:''}${main}`;
+ const r=sheet.querySelector('#prange');
+ if(r){r.oninput=()=>{pctShow(+r.value);exact=null;calc();top_();};r.onchange=()=>sheetBody()}
+ for(const b of sheet.querySelectorAll('.pre button'))b.onclick=()=>{pctShow(+b.dataset.p);exact=null;calc();flash();buzz();sheetBody()};
+ for(const b of sheet.querySelectorAll('.bars button'))b.onclick=()=>{sheet._items[b.dataset.n].pick();calc();flash();buzz();sheetBody()}}
+// while the slider moves only the numbers change, so the thumb is never rebuilt under the finger
+function top_(){const pct=curPct(),rap=listPrice(),ct=+$('ct').value,per=rap*(1+pct/100),net=per*ct*(1-less/100),fx=+$('fx').value||0,b=sheet.querySelectorAll('.big b');
+ sheet.querySelector('#pv').textContent=pctText(pct);b[1].textContent=usd(per);b[2].textContent=usd(net);const n=sheet.querySelector('.big+.note');if(n)n.textContent='INR '+inr(net*fx)}
+function openSheet(){if(sheet)return;if(!(listPrice()>0)){window.toast&&toast('Enter the carat first');return}
+ document.activeElement?.blur?.();buzz();
+ sheet=document.createElement('div');sheet.id='psh';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label','Price slider and charts');
+ sheet.innerHTML=`<div><div class="grab"></div><h3>${SHAPE[$('sh').value]} ${(+$('ct').value).toFixed(2)} ct · ${$('co').value} ${$('cl').value}</h3><div class="sub">Slide to change the percent, or see how the price moves</div>
+ <div class="tabs">${[['pct','Percent'],['cl','Clarity'],['co','Colour'],['sz','Size']].map(([k,t])=>`<button type="button" data-t="${k}" class="${k==tab?'on':''}">${t}</button>`).join('')}</div><div class="body"></div></div>`;
+ document.body.append(sheet);sheetBody();requestAnimationFrame(()=>sheet.classList.add('on'));
+ const close=()=>{if(!sheet)return;const s=sheet;sheet=null;s.classList.remove('on');setTimeout(()=>s.remove(),still.matches?0:280);document.removeEventListener('keydown',esc)},esc=e=>{if(e.key=='Escape')close()};
+ document.addEventListener('keydown',esc);
+ sheet.onclick=e=>{if(e.target==sheet)close()};
+ // drag the handle down to close
+ let y0=null;const box=sheet.firstElementChild;
+ box.addEventListener('touchstart',e=>{y0=box.scrollTop<=0?e.touches[0].clientY:null},{passive:true});
+ box.addEventListener('touchmove',e=>{if(y0==null||e.target.type=='range')return;const d=e.touches[0].clientY-y0;if(d>0){box.style.transition='none';box.style.transform=`translateY(${d}px)`}},{passive:true});
+ box.addEventListener('touchend',e=>{if(y0==null)return;const d=e.changedTouches[0].clientY-y0;box.style.transition='';box.style.transform='';if(d>110)close();y0=null});
+ for(const b of sheet.querySelectorAll('.tabs button'))b.onclick=()=>{tab=b.dataset.t;sheet.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x==b));sheetBody()}}
+// hold on any price (a tap on List/ct also works). Moving the finger first cancels, so swiping the prices still changes the percent
+{let timer=null,x0,y0,fired=false;const rout=$('rout');
+ rout.addEventListener('pointerdown',e=>{if(e.pointerType=='mouse'&&e.button)return;fired=false;x0=e.clientX;y0=e.clientY;clearTimeout(timer);timer=setTimeout(()=>{fired=true;openSheet()},450)});
+ rout.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-x0)>8||Math.abs(e.clientY-y0)>8)clearTimeout(timer)});
+ for(const t of ['pointerup','pointercancel','pointerleave'])rout.addEventListener(t,()=>clearTimeout(timer));
+ rout.addEventListener('contextmenu',e=>{e.preventDefault();clearTimeout(timer);openSheet()});
+ rout.addEventListener('click',e=>{if(fired){e.preventDefault();e.stopPropagation();fired=false;return}if(e.target.closest('#rout>div')&&!e.target.closest('input'))openSheet()},true)}
 if(['rap','calc'].includes(get('tab')))document.querySelector(`#tabs [data-tab=${get('tab')}]`).click();
 })();
