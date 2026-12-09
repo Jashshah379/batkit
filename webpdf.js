@@ -14,8 +14,11 @@ Object.assign(tools,{'Web page to PDF':{accept:'',nofile:true,
   if(!navigator.onLine)throw new Error('You are offline. This tool needs internet.');
   const out=[],v=$('wv').value,m=$('wm').value;
   for(let i=0;i<L.length;i++){$('msg').textContent=`Loading page ${i+1} of ${L.length}…`;
-   try{new URL(L[i]);const r=await fetch(API+'?'+new URLSearchParams({url:L[i],view:v,mode:m}));
-    if(!r.ok){let e='';try{e=(await r.json()).error}catch(_){}throw new Error(e||'error '+r.status)}
+   try{new URL(L[i]);let r;
+    for(let t=0;;t++){r=await fetch(API+'?'+new URLSearchParams({url:L[i],view:v,mode:m}));
+     if(r.ok)break;let e='';try{e=(await r.json()).error}catch(_){}
+     if(/429|rate limit/i.test(e)&&t<4){for(let s=15;s>0;s--){$('msg').textContent=`Page ${i+1} of ${L.length}: waiting ${s}s (the free service allows a few pages a minute)…`;await new Promise(k=>setTimeout(k,1000))}continue}
+     throw new Error(/429|rate limit/i.test(e)?'Too many pages at once. Try again in a minute.':e||'error '+r.status)}
     let t='';try{t=decodeURIComponent(r.headers.get('X-Page-Title')||'')}catch(_){}
     out.push(named(await r.blob(),slug(L[i],t)+'.pdf'))}
    catch(e){failed.push({name:L[i].replace(/^https?:\/\//,'').slice(0,40),why:e.message||'failed'})}}
