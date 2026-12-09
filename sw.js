@@ -1,6 +1,6 @@
 // small site files are replaced on every version; the big PDF engines live in their own cache and are kept between versions
-const C='batkit-v75',L='batkit-libs-1';
-const CORE=['./','index.html','app.js','tools.js','rap.js','calc.js','stones.js','prices.json','manifest.json','icon-180.png','icon-512.png'];
+const C='batkit-v76',L='batkit-libs-1';
+const CORE=['./','index.html','app.js','tools.js','rap.js','calc.js','stones.js','webpdf.js','prices.json','manifest.json','icon-180.png','icon-512.png'];
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js','tesseract.min.js','tess-worker.min.js','tess-core.wasm.js','tess-core-simd.wasm.js','eng.traineddata.gz'];
 const isLib=u=>LIBS.some(n=>new URL(u).pathname.endsWith('/'+n));
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).then(()=>skipWaiting())));
