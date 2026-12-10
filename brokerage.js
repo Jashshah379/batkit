@@ -96,7 +96,47 @@ Object.assign(tools,{[NAME]:{accept:'',nofile:true,run:async()=>{throw new Error
    else if(b.dataset.q!==undefined)setv('bq',b.dataset.q)};
   for(const k of['bb','bl','bq','bn']){$(k).oninput=()=>{st[k]=$(k).value.replace(/[^0-9.]/g,'');if(k=='bl')st.auto=!st.bl;draw()};$(k).onfocus=e=>e.target.select();if(k!='bq'&&k!='bn')$(k).onblur=()=>{if(n(st[k])>0){st[k]=fmt2(st[k]);$(k).value=st[k];if(k=='bb')draw()}}}
   $('bp').oninput=()=>{const buy=n(st.bb);if(!buy){$('bp').value=0;return toast('Enter the buy price first')}setv('bl',fmt(Math.round(buy*(1+$('bp').value/100)/.05)*.05))};
-  $('bal').onclick=()=>{if(!st.auto&&n(st.bb)>0){st.auto=true;draw()}};draw()}}});
+  $('bal').onclick=()=>{if(!st.auto&&n(st.bb)>0){st.auto=true;draw()}};draw();if(!document.querySelector('.bk>button'))addTradesButton()}}});
+
+// ---- read a list of trades from a screenshot (Zerodha Tradebook or Orders screens) ----
+const num=v=>parseFloat(String(v).replace(/,/g,''))||0;
+const estLeg=(side,p,q)=>{const v=p*q,brk=Math.min(v*.0003,20),stt=side=='S'?Math.round(v*.00025):0,txn=v*.0000307,sebi=v*1e-6,sd=side=='B'?v*.00003:0;return brk+stt+txn+sebi+sd+.18*(brk+sebi+txn)};
+function parseTrades(text){const L=text.split('\n').map(x=>x.trim()).filter(Boolean),out=[];
+ for(let i=0;i<L.length;i++){let m=L[i].match(/Qty\.?\s*([\d,]+)\s*Avg\.?\s*([\d,]+\.\d+)/i);
+  if(m){const side=/SELL|SEL\b/i.test(L[i])?'S':/BUY|BUV/i.test(L[i])?'B':'',t=(L[i].match(/\d\d:\d\d:\d\d/)||[''])[0],nx=L[i+1]||'',sym=(nx.match(/^([A-Z][A-Z0-9&-]{1,})/)||[])[1]||'',am=nx.match(/(\d[\d,]*\.\d\d)\s*$/);
+   if(side)out.push({side,q:num(m[1]),p:num(m[2]),t,sym,raw:am?am[1]:''});continue}
+  m=L[i].match(/(BUY|SELL)\s*([\d,]+)\s*\/\s*([\d,]+)/i);
+  if(m){const nx=(L[i+1]||'')+' '+(L[i+2]||''),a=nx.match(/Avg\.?\s*([\d,]+\.\d+)/i),sym=((L[i+1]||'').match(/^([A-Z][A-Z0-9&-]{1,})/)||[])[1]||'';
+   if(a&&num(m[2])==num(m[3]))out.push({side:/SELL/i.test(m[1])?'S':'B',q:num(m[2]),p:num(a[1]),t:(L[i].match(/\d\d:\d\d:\d\d/)||[''])[0],sym,raw:''})}}
+ for(const r of out){const est=estLeg(r.side,r.p,r.q);r.est=est;r.fee=null;
+  if(r.raw){const d=r.raw,c=[num(d)];if(/^\d{3,}\.|^\d{2,},/.test(d))c.push(num(d.replace(/^\d,?/,'')));
+   const best=c.map(v=>[Math.abs(v-est)/est,v]).sort((a,b)=>a[0]-b[0])[0];if(best[0]<.25)r.fee=best[1]}}
+ return out}
+async function readTrades(file,log){const bm=await loadBmp(file),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const x=c.getContext('2d');x.drawImage(bm,0,0);
+ const px=x.getImageData(0,0,c.width,c.height).data;let sum=0,k=0;for(let i=0;i<px.length;i+=388){sum+=px[i];k++}
+ const dark=sum/k<128,sc=bm.width<1500?1.3:1;log('Reading…');
+ const text=await lockWorker(async w=>{await w.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});return (await w.recognize(crop(bm,0,0,bm.width,bm.height,sc,dark?'grayscale(1) invert(1) contrast(1.5)':'grayscale(1) contrast(1.4)'))).data.text});
+ return parseTrades(text)}
+function tradesView(tr){const by={};for(const t of tr){const g=by[t.sym||'Stock']||(by[t.sym||'Stock']={bq:0,bv:0,sq:0,sv:0});if(t.side=='B'){g.bq+=t.q;g.bv+=t.q*t.p}else{g.sq+=t.q;g.sv+=t.q*t.p}}
+ let gross=0,open=[];for(const [k,g] of Object.entries(by)){const m=Math.min(g.bq,g.sq);if(m>0)gross+=m*(g.sv/g.sq-g.bv/g.bq);if(g.bq!=g.sq)open.push(`${k}: ${Math.abs(g.bq-g.sq)} shares ${g.bq>g.sq?'bought and not sold':'sold without a buy'}`)}
+ const fees=tr.reduce((a,t)=>a+(t.fee??t.est),0),guess=tr.some(t=>t.fee==null),bought=tr.filter(t=>t.side=='B').reduce((a,t)=>a+t.q*t.p,0),sold=tr.filter(t=>t.side=='S').reduce((a,t)=>a+t.q*t.p,0),net=gross-fees,col=net>=0?'#16a34a':'#ef4444';
+ return `<div class="card2"><div style="opacity:.7;font-size:.8em">Net profit / loss for ${tr.length} trades</div><div class="big" style="color:${col}">${net<0?'-':''}₹${inr(Math.abs(net))}</div>
+ <div class="stats"><div><span>Gross profit</span><b>₹${inr(gross)}</b></div><div><span>Charges${guess?' (some estimated)':''}</span><b>₹${inr(fees)}</b></div><div><span>Charges %</span><b>${((bought+sold)?fees/(bought+sold)*100:0).toFixed(3)}%</b></div></div>
+ <div class="lgs" style="grid-template-columns:1fr 1fr;margin-top:10px"><div class="lg"><span>Bought</span><b>₹${inr(bought)}</b></div><div class="lg"><span>Sold</span><b>₹${inr(sold)}</b></div></div>
+ ${open.length?`<p class="note" style="color:#f59e0b;opacity:1">Still open: ${open.join('; ')}. Profit counts only the matched shares.</p>`:''}</div>
+ <div class="card2" style="padding:6px 12px;max-height:34vh;overflow:auto">${tr.map(t=>`<div class="lg" style="padding:5px 0;font-size:.85em"><span><b style="color:${t.side=='B'?'#3b82f6':'#ef4444'}">${t.side=='B'?'BUY':'SELL'}</b> ${t.q} @ ${inr(t.p)} <span style="opacity:.6">${t.t}</span></span><b>${t.fee==null?'~':''}${inr(t.fee??t.est)}</b></div>`).join('')}</div>
+ <p class="note">Charges are the amounts shown beside each trade. A ~ means BatKit worked it out with intraday rates. Check the contract note for exact figures.</p>`}
+function tradesUI(){const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:50;background:var(--bg);color:var(--tx);overflow:auto;padding:max(16px,env(safe-area-inset-top)) 14px 24px';
+ ov.innerHTML='<div class="bk"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:1.1em">Trades from screenshot</b><button type="button" id="tx" style="width:auto;min-height:0;padding:8px 14px;border-radius:10px">Close</button></div><div id="tb"></div></div>';document.body.append(ov);
+ ov.querySelector('#tx').onclick=()=>ov.remove();return ov.querySelector('#tb')}
+function addTradesButton(){const root=document.querySelector('.bk');root.style.position='relative';
+ const b=document.createElement('button');b.type='button';b.textContent='📷 Trades';b.style.cssText='position:absolute;right:0;top:-46px;width:auto;min-height:0;padding:8px 12px;border-radius:999px;border:1.5px solid var(--mu);background:var(--card);color:var(--tx);font:inherit;font-size:.85em;font-weight:600';
+ const f=document.createElement('input');f.type='file';f.accept='image/*';f.multiple=true;f.hidden=true;root.append(b,f);b.onclick=()=>f.click();
+ f.onchange=async()=>{const fl=[...f.files];f.value='';if(!fl.length)return;const box=tradesUI();let all=[];
+  try{for(let i=0;i<fl.length;i++){box.innerHTML=`<p>Reading screenshot ${i+1} of ${fl.length}…</p>`;all=all.concat(await readTrades(fl[i],m=>m))}
+   const seen=new Set();all=all.filter(t=>{const k=[t.side,t.q,t.p,t.t].join('|');if(seen.has(k))return false;seen.add(k);return true});
+   box.innerHTML=all.length?tradesView(all):'<p>No trades found. Use a screenshot of the Tradebook or the Executed orders list.</p>'}
+  catch(e){box.innerHTML='<p>Could not read the screenshot. '+(e.message||'')+'</p>'}}}
 Object.assign(info,{[NAME]:['calc','Zerodha charges and net P&L']});
 const o=openTool;openTool=nm=>{$('run').style.display=nm==NAME?'none':'';$('msg').style.display=nm==NAME?'none':'';o(nm)};
 renderHome()})();
