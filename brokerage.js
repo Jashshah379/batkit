@@ -55,12 +55,12 @@ const COL={brk:'#2f6fed',stt:'#e0892b',txn:'#8e5bd6',gst:'#d94f70',sebi:'#3aa6a0
 const LAB={brk:'Brokerage',stt:'STT',txn:'Exchange',gst:'GST',sebi:'SEBI',stamp:'Stamp duty',dpc:'DP charge'};
 const st={bs:'intra',bx:'NSE',bb:'',bl:'',bq:'',dp:true,pc:0,auto:true};
 const tick=()=>st.bs=='del'?.05:.05;
-const fmt=v=>String(Math.round(v*100)/100);
+const fmt2=v=>(Math.round(v*100)/100).toFixed(2);const fmt=v=>String(Math.round(v*100)/100);
 function save(){try{localStorage.setItem('bk2',JSON.stringify(st))}catch(e){}}
 function seg(id,items,cur){return`<div class="seg" data-k="${id}">${items.map(([k,v])=>`<button type="button" data-v="${k}" class="${cur==k?'on':''}">${v}</button>`).join('')}</div>`}
 function be(buy,q){let x=buy;for(let i=0;i<40;i++)x=buy+calc(st.bs,st.bx,buy,x,q,st.dp).tot/q;return Math.ceil(x/.05-1e-9)*.05}
 function draw(){const buy=n(st.bb),q=n(st.bq);
- if(st.auto){if(buy>0){st.bl=fmt(be(buy,q||100));$('bl').value=st.bl}else{st.bl='';$('bl').value=''}}
+ if(st.auto){if(buy>0){st.bl=fmt2(be(buy,q||100));$('bl').value=st.bl}else{st.bl='';$('bl').value=''}}
  const sell=n(st.bl);save();
  $('bal').textContent=st.auto&&buy>0?'· auto':(buy>0?'· tap: breakeven':'');$('bal').style.color=st.auto?'var(--a)':'var(--mu)';
  for(const b of document.querySelectorAll('.bk .seg button'))b.classList.toggle('on',st[b.parentNode.dataset.k]==b.dataset.v);
@@ -72,7 +72,7 @@ function draw(){const buy=n(st.bb),q=n(st.bq);
  <div class="stats"><div><span>Total charges</span><b>₹${inr(c.tot)}</b></div><div><span>Breakeven</span><b>+₹${inr(c.be)}/sh</b></div><div><span>Charges %</span><b>${(c.tot/c.turnover*100).toFixed(3)}%</b></div></div>
  <div class="bar">${keys.map(k=>`<span style="width:${c[k]/c.tot*100}%;background:${COL[k]}"></span>`).join('')}</div>
  <div class="lgs">${keys.map(k=>`<div class="lg"><span><i class="dot" style="background:${COL[k]}"></i>${LAB[k]}</span><b>${inr(c[k])}</b></div>`).join('')}</div></div><p class="note">Zerodha rates. Check zerodha.com/charges.</p>`}
-function setv(k,v){if(k=='bl')st.auto=false;st[k]=v;if(k=='bb'||k=='bl'||k=='bq')$(k).value=v;draw()}
+function setv(k,v){if(k=='bl')st.auto=false;if(k!='bq'&&v!==''&&!isNaN(v))v=fmt2(v);st[k]=v;if(k=='bb'||k=='bl'||k=='bq')$(k).value=v;draw()}
 function step(k,d){const v=n(st[k]),nv=k=='bq'?Math.max(0,Math.round(v+d)):Math.max(0,Math.round((v+d)*100)/100);setv(k,nv?fmt(nv):'')}
 function field(k,pre,ph){return`<div class="fld"><button type="button" class="st" data-s="${k}" data-d="-1" aria-label="Less">−</button><div>${pre?'<i>₹</i>':''}<input id="${k}" class="${pre?'':'nq'}" inputmode="decimal" autocomplete="off" placeholder="${ph}" aria-label="${ph}"></div><button type="button" class="st" data-s="${k}" data-d="1" aria-label="More">+</button></div>`}
 Object.assign(tools,{[NAME]:{accept:'',nofile:true,run:async()=>{throw new Error('Nothing to start. The result updates as you type.')},
@@ -85,14 +85,14 @@ Object.assign(tools,{[NAME]:{accept:'',nofile:true,run:async()=>{throw new Error
  <div class="chips" id="bqc">${[1,10,50,100,500,1000].map(v=>`<button type="button" data-q="${v}">${v}</button>`).join('')}<button type="button" data-q="">Clear</button></div>
  <div id="bout"></div></div>`,
  init(){let s={};try{s=JSON.parse(localStorage.getItem('bk2')||'{}')}catch(e){}Object.assign(st,s);if(st.auto===undefined)st.auto=true;
-  for(const k of['bb','bl','bq'])$(k).value=st[k];$('bd').checked=st.dp!==false;
+  for(const k of['bb','bl','bq'])$(k).value=(k!='bq'&&n(st[k])>0)?fmt2(st[k]):st[k];$('bd').checked=st.dp!==false;
   const root=document.querySelector('.bk');
   root.onclick=e=>{const b=e.target.closest('button');if(!b)return;buzz?.();
    if(b.parentNode.classList.contains('seg')){st[b.parentNode.dataset.k]=b.dataset.v;draw()}
    else if(b.dataset.s)step(b.dataset.s,b.dataset.d*(b.dataset.s=='bq'?(n(st.bq)>=100?10:1):.25));
    else if(b.dataset.p!==undefined){const buy=n(st.bb);if(!buy)return toast('Enter the buy price first');setv('bl',fmt(Math.round(buy*(1+b.dataset.p/100)/.05)*.05))}
    else if(b.dataset.q!==undefined)setv('bq',b.dataset.q)};
-  for(const k of['bb','bl','bq']){$(k).oninput=()=>{st[k]=$(k).value.replace(/[^0-9.]/g,'');if(k=='bl')st.auto=!st.bl;draw()};$(k).onfocus=e=>e.target.select()}
+  for(const k of['bb','bl','bq']){$(k).oninput=()=>{st[k]=$(k).value.replace(/[^0-9.]/g,'');if(k=='bl')st.auto=!st.bl;draw()};$(k).onfocus=e=>e.target.select();if(k!='bq')$(k).onblur=()=>{if(n(st[k])>0){st[k]=fmt2(st[k]);$(k).value=st[k];if(k=='bb')draw()}}}
   $('bp').oninput=()=>{const buy=n(st.bb);if(!buy){$('bp').value=0;return toast('Enter the buy price first')}setv('bl',fmt(Math.round(buy*(1+$('bp').value/100)/.05)*.05))};
   $('bal').onclick=()=>{if(!st.auto&&n(st.bb)>0){st.auto=true;draw()}};$('bd').onchange=()=>{st.dp=$('bd').checked;draw()};draw()}}});
 Object.assign(info,{[NAME]:['calc','Zerodha charges and net P&L']});
