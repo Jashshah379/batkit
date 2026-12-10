@@ -30,6 +30,17 @@ const css=document.createElement('style');css.textContent=`
 .bk .bar{display:flex;height:8px;border-radius:5px;overflow:hidden;margin:8px 0 6px;background:var(--ln)}.bk .bar span{display:block;height:100%}
 .bk .lgs{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;font-size:.75em}.bk .lg{display:flex;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums}.bk .dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
 .bk .note{font-size:.68em;opacity:.6;margin:2px 2px 0}
+
+.bk .row2:has(#bdp[style*="none"]) .seg{flex:1 1 100%}
+@media (min-height:790px){
+.bk .seg{margin:0 0 8px}.bk .seg button{padding:10px 4px;font-size:.85em}
+.bk .row2{margin:0 0 8px}.bk .lab{font-size:.82em;min-height:18px}
+.bk .fld{margin:2px 0 8px}.bk .fld input{font-size:20px!important;padding:10px 2px 10px 20px}
+.bk .chips{margin:0 0 8px}.bk .chips button{padding:7px 10px;font-size:.82em}
+.bk input[type=range]{margin:0 0 8px;height:22px}
+.bk .card2{padding:14px 14px 12px;margin:8px 0 4px}.bk .big{font-size:2.2em}
+.bk .stats{margin-top:8px;font-size:.78em}.bk .bar{margin:10px 0 8px}
+.bk .lgs{gap:4px 14px;font-size:.8em}}
 `;document.head.append(css);
 const COL={brk:'#2f6fed',stt:'#e0892b',txn:'#8e5bd6',gst:'#d94f70',sebi:'#3aa6a0',stamp:'#8a97a6',dpc:'#555'};
 const LAB={brk:'Brokerage',stt:'STT',txn:'Exchange',gst:'GST',sebi:'SEBI',stamp:'Stamp duty',dpc:'DP charge'};
