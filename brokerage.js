@@ -13,20 +13,20 @@ function calc(seg,ex,buy,sell,q,dp){const r=R[seg],b=buy*q,s=sell*q,t=b+s,e=ex==
  const dpc=seg=='del'&&dp&&s?DP:0,tot=brk+stt+txn+sebi+stamp+gst+dpc;
  return{turnover:t,brk,stt,txn,gst,sebi,stamp,dpc,tot,be:q?tot/q:0,net:s-b-tot}}
 const css=document.createElement('style');css.textContent=`
-.bk .seg{display:flex;gap:6px;flex-wrap:nowrap;margin:4px 0 12px}.bk .seg button{flex:1 1 0;width:auto;min-height:0;min-width:0;margin:0;padding:10px 8px;border-radius:12px;border:1.5px solid #d5dbe3;background:#fff;color:inherit;font:inherit;font-weight:600;font-size:.8em}
-.bk .seg button.on{background:var(--a,#0e776b);border-color:var(--a,#0e776b);color:#fff}
+.bk .seg{display:flex;gap:6px;flex-wrap:nowrap;margin:4px 0 12px}.bk .seg button{flex:1 1 0;width:auto;min-height:0;min-width:0;margin:0;padding:10px 8px;border-radius:12px;border:1.5px solid var(--mu);background:var(--card);color:var(--tx);font:inherit;font-weight:600;font-size:.8em}
+.bk .seg button.on{background:var(--a);border-color:var(--a);color:#fff}
 .bk .fld{display:flex;align-items:center;gap:6px;margin:4px 0 8px}.bk .fld>div{flex:1;position:relative}
-.bk .fld input{width:100%;font-size:1.35em;font-weight:700;padding:10px 12px 10px 28px;text-align:left}
+.bk .fld input{width:100%;font-size:22px!important;font-weight:700;padding:10px 12px 10px 28px;text-align:left}
 .bk .fld i{position:absolute;left:11px;top:50%;transform:translateY(-50%);font-style:normal;opacity:.5;font-weight:700}
-.bk .fld .nq{padding-left:12px}.bk .st{flex:none;width:46px;min-height:0;height:46px;margin:0;border-radius:12px;border:1.5px solid #d5dbe3;background:#fff;color:inherit;font-size:1.4em;font-weight:700;padding:0}
-.bk .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.bk .chips button{flex:none;width:auto;min-height:0;margin:0;padding:7px 12px;border-radius:999px;border:1.5px solid #d5dbe3;background:#fff;color:inherit;font:inherit;font-size:.85em;font-weight:600}
+.bk .fld .nq{padding-left:12px}.bk .st{flex:none;width:46px;min-height:0;height:46px;margin:0;border-radius:12px;border:1.5px solid var(--mu);background:var(--card);color:var(--tx);font-size:1.4em;font-weight:700;padding:0}
+.bk .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.bk .chips button{flex:none;width:auto;min-height:0;margin:0;padding:7px 12px;border-radius:999px;border:1.5px solid var(--mu);background:var(--card);color:var(--tx);font:inherit;font-size:.85em;font-weight:600}
 .bk .lab{font-size:.85em;opacity:.7;margin-top:6px;display:flex;justify-content:space-between}
 .bk input[type=range]{width:100%;margin:6px 0 4px}
-.bk .card2{border-radius:16px;padding:16px;margin:12px 0;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+.bk .card2{border-radius:16px;padding:16px;margin:12px 0;background:var(--card);color:var(--tx);box-shadow:0 1px 6px rgba(0,0,0,.08)}
 .bk .big{font-size:2em;font-weight:800;font-variant-numeric:tabular-nums}.bk .sub{display:flex;justify-content:space-between;font-size:.9em;opacity:.8;margin-top:4px}
-.bk .bar{display:flex;height:10px;border-radius:6px;overflow:hidden;margin:12px 0 6px;background:#e8ecf0}.bk .bar span{display:block;height:100%}
+.bk .bar{display:flex;height:10px;border-radius:6px;overflow:hidden;margin:12px 0 6px;background:var(--ln)}.bk .bar span{display:block;height:100%}
 .bk .lg{display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-variant-numeric:tabular-nums}.bk .lg b{font-weight:600}.bk .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
-.bk .tot{border-top:1.5px solid #d5dbe3;margin-top:4px;padding-top:8px;font-weight:700}
+.bk .tot{border-top:1.5px solid var(--mu);margin-top:4px;padding-top:8px;font-weight:700}
 .bk .tg{display:flex;gap:8px;align-items:center;margin:6px 0 2px}.bk .tg input{width:auto}
 `;document.head.append(css);
 const COL={brk:'#2f6fed',stt:'#e0892b',txn:'#8e5bd6',gst:'#d94f70',sebi:'#3aa6a0',stamp:'#8a97a6',dpc:'#555'};
@@ -41,7 +41,7 @@ function draw(){const buy=n(st.bb),sell=n(st.bl),q=n(st.bq);save();
  $('bdp').style.display=st.bs=='del'?'':'none';
  if(buy>0){const p=sell?(sell/buy-1)*100:0;st.pc=Math.max(-10,Math.min(10,p));$('bp').value=st.pc;$('bpl').textContent=(sell?(p>=0?'+':'')+p.toFixed(2)+'%':'—')}else $('bpl').textContent='—';
  if(!q||(!buy&&!sell)){$('bout').innerHTML='<div class="card2"><p style="margin:0;opacity:.7">Type or tap to set the buy price, sell price and quantity. The answer appears here.</p></div>';return}
- const c=calc(st.bs,st.bx,buy,sell,q,st.dp),keys=['brk','stt','txn','gst','sebi','stamp','dpc'].filter(k=>c[k]>0),col=c.net>=0?'#0a7a4b':'#c0392b';
+ const c=calc(st.bs,st.bx,buy,sell,q,st.dp),keys=['brk','stt','txn','gst','sebi','stamp','dpc'].filter(k=>c[k]>0),col=c.net>=0?'#16a34a':'#ef4444';
  $('bout').innerHTML=`<div class="card2"><div style="opacity:.7;font-size:.9em">Net profit / loss</div><div class="big" style="color:${col}">${c.net<0?'-':''}₹${inr(Math.abs(c.net))}</div>
  <div class="sub"><span>Total charges</span><b>₹${inr(c.tot)}</b></div><div class="sub"><span>Breakeven needs</span><b>+₹${inr(c.be)} per share</b></div><div class="sub"><span>Turnover</span><b>₹${inr(c.turnover)}</b></div>
  <div class="bar">${keys.map(k=>`<span style="width:${c[k]/c.tot*100}%;background:${COL[k]}"></span>`).join('')}</div>
