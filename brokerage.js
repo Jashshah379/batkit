@@ -41,6 +41,15 @@ const css=document.createElement('style');css.textContent=`
 .bk .card2{padding:14px 14px 12px;margin:8px 0 4px}.bk .big{font-size:2.2em}
 .bk .stats{margin-top:8px;font-size:.78em}.bk .bar{margin:10px 0 8px}
 .bk .lgs{gap:4px 14px;font-size:.8em}}
+@media (min-height:840px){
+.bk .seg{margin:0 0 10px}.bk .seg button{padding:11px 4px}
+.bk .row2{margin:0 0 10px}.bk .lab{min-height:19px}
+.bk .fld{margin:2px 0 10px}.bk .fld input{padding:11px 2px 11px 20px}.bk .st{height:48px}
+.bk .chips{margin:0 0 10px}.bk .chips button{padding:8px 10px}
+.bk input[type=range]{margin:0 0 10px}
+.bk .card2{padding:16px 15px 13px;margin:10px 0 4px}.bk .big{font-size:2.35em}
+.bk .stats{margin-top:10px}.bk .bar{margin:12px 0 10px}
+.bk .lgs{gap:6px 14px}}
 `;document.head.append(css);
 const COL={brk:'#2f6fed',stt:'#e0892b',txn:'#8e5bd6',gst:'#d94f70',sebi:'#3aa6a0',stamp:'#8a97a6',dpc:'#555'};
 const LAB={brk:'Brokerage',stt:'STT',txn:'Exchange',gst:'GST',sebi:'SEBI',stamp:'Stamp duty',dpc:'DP charge'};
@@ -80,7 +89,7 @@ Object.assign(tools,{[NAME]:{accept:'',nofile:true,run:async()=>{throw new Error
   const root=document.querySelector('.bk');
   root.onclick=e=>{const b=e.target.closest('button');if(!b)return;buzz?.();
    if(b.parentNode.classList.contains('seg')){st[b.parentNode.dataset.k]=b.dataset.v;draw()}
-   else if(b.dataset.s)step(b.dataset.s,b.dataset.d*(b.dataset.s=='bq'?(n(st.bq)>=100?10:1):.05));
+   else if(b.dataset.s)step(b.dataset.s,b.dataset.d*(b.dataset.s=='bq'?(n(st.bq)>=100?10:1):.25));
    else if(b.dataset.p!==undefined){const buy=n(st.bb);if(!buy)return toast('Enter the buy price first');setv('bl',fmt(Math.round(buy*(1+b.dataset.p/100)/.05)*.05))}
    else if(b.dataset.q!==undefined)setv('bq',b.dataset.q)};
   for(const k of['bb','bl','bq']){$(k).oninput=()=>{st[k]=$(k).value.replace(/[^0-9.]/g,'');if(k=='bl')st.auto=!st.bl;draw()};$(k).onfocus=e=>e.target.select()}
