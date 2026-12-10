@@ -31,12 +31,16 @@ const css=document.createElement('style');css.textContent=`
 `;document.head.append(css);
 const COL={brk:'#2f6fed',stt:'#e0892b',txn:'#8e5bd6',gst:'#d94f70',sebi:'#3aa6a0',stamp:'#8a97a6',dpc:'#555'};
 const LAB={brk:'Brokerage',stt:'STT / CTT',txn:'Exchange charges',gst:'GST',sebi:'SEBI charges',stamp:'Stamp duty',dpc:'DP charge (on sell)'};
-const st={bs:'intra',bx:'NSE',bb:'',bl:'',bq:'',dp:true,pc:0};
+const st={bs:'intra',bx:'NSE',bb:'',bl:'',bq:'',dp:true,pc:0,auto:true};
 const tick=()=>st.bs=='del'?.05:.05;
 const fmt=v=>String(Math.round(v*100)/100);
 function save(){try{localStorage.setItem('bk2',JSON.stringify(st))}catch(e){}}
 function seg(id,items,cur){return`<div class="seg" data-k="${id}">${items.map(([k,v])=>`<button type="button" data-v="${k}" class="${cur==k?'on':''}">${v}</button>`).join('')}</div>`}
-function draw(){const buy=n(st.bb),sell=n(st.bl),q=n(st.bq);save();
+function be(buy,q){let x=buy;for(let i=0;i<40;i++)x=buy+calc(st.bs,st.bx,buy,x,q,st.dp).tot/q;return Math.ceil(x/.05-1e-9)*.05}
+function draw(){const buy=n(st.bb),q=n(st.bq);
+ if(st.auto){if(buy>0){st.bl=fmt(be(buy,q||100));$('bl').value=st.bl}else{st.bl='';$('bl').value=''}}
+ const sell=n(st.bl);save();
+ $('bal').textContent=st.auto&&buy>0?'Auto: breakeven':(buy>0?'Tap to reset to breakeven':'');$('bal').style.color=st.auto?'var(--a)':'var(--mu)';
  for(const b of document.querySelectorAll('.bk .seg button'))b.classList.toggle('on',st[b.parentNode.dataset.k]==b.dataset.v);
  $('bdp').style.display=st.bs=='del'?'':'none';
  if(buy>0){const p=sell?(sell/buy-1)*100:0;st.pc=Math.max(-10,Math.min(10,p));$('bp').value=st.pc;$('bpl').textContent=(sell?(p>=0?'+':'')+p.toFixed(2)+'%':'—')}else $('bpl').textContent='—';
@@ -48,21 +52,21 @@ function draw(){const buy=n(st.bb),sell=n(st.bl),q=n(st.bq);save();
  ${keys.map(k=>`<div class="lg"><span><i class="dot" style="background:${COL[k]}"></i>${LAB[k]}</span><b>${inr(c[k])}</b></div>`).join('')}
  <div class="lg tot"><span>Total tax and charges</span><span>${inr(c.tot)}</span></div></div>
  <p style="font-size:.8em;opacity:.7">Zerodha rates. Rates can change. Check zerodha.com/charges.</p>`}
-function setv(k,v){st[k]=v;if(k=='bb'||k=='bl'||k=='bq')$(k).value=v;draw()}
+function setv(k,v){if(k=='bl')st.auto=false;st[k]=v;if(k=='bb'||k=='bl'||k=='bq')$(k).value=v;draw()}
 function step(k,d){const v=n(st[k]),nv=k=='bq'?Math.max(0,Math.round(v+d)):Math.max(0,Math.round((v+d)*100)/100);setv(k,nv?fmt(nv):'')}
 function field(k,pre,ph){return`<div class="fld"><button type="button" class="st" data-s="${k}" data-d="-1" aria-label="Less">−</button><div>${pre?'<i>₹</i>':''}<input id="${k}" class="${pre?'':'nq'}" inputmode="decimal" autocomplete="off" placeholder="${ph}" aria-label="${ph}"></div><button type="button" class="st" data-s="${k}" data-d="1" aria-label="More">+</button></div>`}
 Object.assign(tools,{[NAME]:{accept:'',nofile:true,run:async()=>{throw new Error('Nothing to start. The result updates as you type.')},
  opts:`<div class="bk">${seg('bs',Object.entries(SEG).map(([k,v])=>[k,v.replace('Equity ','').replace('F&O ','')]).map(([k,v])=>[k,v[0].toUpperCase()+v.slice(1)]),st.bs)}
  ${seg('bx',[['NSE','NSE'],['BSE','BSE']],st.bx)}
  <div class="lab"><span>Buy price</span></div>${field('bb',1,'Buy price')}
- <div class="lab"><span>Sell price</span><span id="bpl"></span></div>${field('bl',1,'Sell price')}
+ <div class="lab"><span>Sell price <b id="bal" style="font-size:.9em;cursor:pointer"></b></span><span id="bpl"></span></div>${field('bl',1,'Sell price')}
  <input type="range" id="bp" min="-10" max="10" step="0.1" value="0" aria-label="Target move from buy price in percent">
  <div class="chips" id="bch">${[-2,-1,.5,1,2,5].map(p=>`<button type="button" data-p="${p}">${p>0?'+':''}${p}%</button>`).join('')}</div>
  <div class="lab"><span>Quantity</span></div>${field('bq',0,'Quantity')}
  <div class="chips" id="bqc">${[1,10,50,100,500,1000].map(v=>`<button type="button" data-q="${v}">${v}</button>`).join('')}<button type="button" data-q="">Clear</button></div>
  <label class="tg" id="bdp"><input type="checkbox" id="bd" checked> Include DP charge ₹15.34 on delivery sell</label>
  <div id="bout"></div></div>`,
- init(){let s={};try{s=JSON.parse(localStorage.getItem('bk2')||'{}')}catch(e){}Object.assign(st,s);
+ init(){let s={};try{s=JSON.parse(localStorage.getItem('bk2')||'{}')}catch(e){}Object.assign(st,s);if(st.auto===undefined)st.auto=true;
   for(const k of['bb','bl','bq'])$(k).value=st[k];$('bd').checked=st.dp!==false;
   const root=document.querySelector('.bk');
   root.onclick=e=>{const b=e.target.closest('button');if(!b)return;buzz?.();
@@ -70,9 +74,9 @@ Object.assign(tools,{[NAME]:{accept:'',nofile:true,run:async()=>{throw new Error
    else if(b.dataset.s)step(b.dataset.s,b.dataset.d*(b.dataset.s=='bq'?(n(st.bq)>=100?10:1):.05));
    else if(b.dataset.p!==undefined){const buy=n(st.bb);if(!buy)return toast('Enter the buy price first');setv('bl',fmt(Math.round(buy*(1+b.dataset.p/100)/.05)*.05))}
    else if(b.dataset.q!==undefined)setv('bq',b.dataset.q)};
-  for(const k of['bb','bl','bq']){$(k).oninput=()=>{st[k]=$(k).value.replace(/[^0-9.]/g,'');draw()};$(k).onfocus=e=>e.target.select()}
+  for(const k of['bb','bl','bq']){$(k).oninput=()=>{st[k]=$(k).value.replace(/[^0-9.]/g,'');if(k=='bl')st.auto=!st.bl;draw()};$(k).onfocus=e=>e.target.select()}
   $('bp').oninput=()=>{const buy=n(st.bb);if(!buy){$('bp').value=0;return toast('Enter the buy price first')}setv('bl',fmt(Math.round(buy*(1+$('bp').value/100)/.05)*.05))};
-  $('bd').onchange=()=>{st.dp=$('bd').checked;draw()};draw()}}});
+  $('bal').onclick=()=>{if(!st.auto&&n(st.bb)>0){st.auto=true;draw()}};$('bd').onchange=()=>{st.dp=$('bd').checked;draw()};draw()}}});
 Object.assign(info,{[NAME]:['calc','Zerodha charges and net P&L']});
 const o=openTool;openTool=nm=>{$('run').style.display=nm==NAME?'none':'';$('msg').style.display=nm==NAME?'none':'';o(nm)};
 renderHome()})();
