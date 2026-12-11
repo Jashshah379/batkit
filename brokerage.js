@@ -50,6 +50,10 @@ const css=document.createElement('style');css.textContent=`
 .bk .card2{padding:16px 15px 13px;margin:10px 0 4px}.bk .big{font-size:2.35em}
 .bk .stats{margin-top:10px}.bk .bar{margin:12px 0 10px}
 .bk .lgs{gap:6px 14px}}
+.bk .row2 #bm{-webkit-appearance:none;appearance:none;flex:none;width:26px;height:26px;min-height:0;padding:0;margin:0;border:2px solid var(--mu);border-radius:8px;background:var(--card);position:relative}
+.bk .row2 #bm:checked{background:var(--a);border-color:var(--a)}
+.bk .row2 #bm:checked::after{content:'';position:absolute;left:8px;top:3px;width:6px;height:12px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.bk .row2 #bdp{font-size:.9em;font-weight:600;gap:10px;cursor:pointer}
 `;document.head.append(css);
 const COL={intr:'#e11d48',pledge:'#0ea5e9',brk:'#2f6fed',stt:'#e0892b',txn:'#8e5bd6',gst:'#d94f70',sebi:'#3aa6a0',stamp:'#8a97a6',dpc:'#555'};
 const LAB={intr:'MTF interest',pledge:'Pledge fees',brk:'Brokerage',stt:'STT',txn:'Exchange',gst:'GST',sebi:'SEBI',stamp:'Stamp duty',dpc:'DP charge'};
@@ -78,7 +82,7 @@ function step(k,d){const v=n(st[k]),nv=(k=='bq'||k=='bn')?Math.max(0,Math.round(
 function field(k,pre,ph){return`<div class="fld"><button type="button" class="st" data-s="${k}" data-d="-1" aria-label="Less">−</button><div>${pre?'<i>₹</i>':''}<input id="${k}" class="${pre?'':'nq'}" inputmode="decimal" autocomplete="off" placeholder="${ph}" aria-label="${ph}"></div><button type="button" class="st" data-s="${k}" data-d="1" aria-label="More">+</button></div>`}
 Object.assign(tools,{[NAME]:{accept:'',nofile:true,run:async()=>{throw new Error('Nothing to start. The result updates as you type.')},
  opts:`<div class="bk">${seg('bs',Object.entries(SEG).map(([k,v])=>[k,v.replace('Equity ','').replace('F&O ','')]).map(([k,v])=>[k,v[0].toUpperCase()+v.slice(1)]),st.bs)}
- <div class="row2">${seg('bx',[['NSE','NSE'],['BSE','BSE']],st.bx)}<label id="bdp"><input type="checkbox" id="bm"> MTF (margin funding)</label></div>
+ <div class="row2">${seg('bx',[['NSE','NSE'],['BSE','BSE']],st.bx)}<label id="bdp"><input type="checkbox" id="bm"> MTF</label></div>
  <div class="row2" id="bmt" style="display:none"><div style="flex:1;min-width:0">${field("lv",0,"Leverage")}</div><div style="flex:1;min-width:0">${field("bn",0,"Days held")}</div></div>
  <div class="two"><div><div class="lab"><span>Buy price</span></div>${field('bb',1,'Buy')}</div><div><div class="lab"><span>Sell <b id="bal" style="cursor:pointer"></b></span><span id="bpl"></span></div>${field('bl',1,'Sell')}</div></div>
  <div class="chips" id="bch">${[-2,-1,.5,1,2,5].map(p=>`<button type="button" data-p="${p}">${p>0?'+':''}${p}%</button>`).join('')}</div>
