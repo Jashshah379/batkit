@@ -72,7 +72,7 @@ function draw(){const buy=n(st.bb),q=n(st.bq);
  $('bout').innerHTML=`<div class="card2"><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="opacity:.7;font-size:.8em">Net profit / loss</span><span style="font-size:.75em;opacity:.7">Turnover ₹${inr(c.turnover)}</span></div><div class="big" style="color:${col}">${c.net<0?'-':''}₹${inr(Math.abs(c.net))}</div>
  <div class="stats"><div><span>Total charges</span><b>₹${inr(c.tot)}</b></div><div><span>Breakeven</span><b>+₹${inr(c.be)}/sh</b></div><div><span>Charges %</span><b>${(c.tot/c.turnover*100).toFixed(3)}%</b></div></div>
  <div class="bar">${keys.map(k=>`<span style="width:${c[k]/c.tot*100}%;background:${COL[k]}"></span>`).join('')}</div>
- <div class="lgs">${keys.map(k=>`<div class="lg"><span><i class="dot" style="background:${COL[k]}"></i>${LAB[k]}</span><b>${inr(c[k])}</b></div>`).join('')}</div></div><p class="note">${M()?`MTF: ${M().lev}x, ${M().days} days. Interest 0.04%/day on the funded amount.`:"Delivery includes the ₹15.34 DP charge."} Zerodha rates, check zerodha.com/charges.</p>`}
+ <div class="lgs">${keys.map(k=>`<div class="lg"><span><i class="dot" style="background:${COL[k]}"></i>${LAB[k]}</span><b>${inr(c[k])}</b></div>`).join('')}</div></div><p class="note">${M()?`MTF: ${M().lev}x, ${M().days} days. Interest 0.04%/day on the funded amount.`:st.bs=='del'?"Delivery includes the ₹15.34 DP charge.":"Intraday rates."} Zerodha rates, check zerodha.com/charges.</p>`}
 function setv(k,v){if(k=='bl')st.auto=false;if(k!='bq'&&k!='bn'&&k!='lv'&&v!==''&&!isNaN(v))v=fmt2(v);st[k]=v;if(k=='bb'||k=='bl'||k=='bq'||k=='bn'||k=='lv')$(k).value=v;draw()}
 function step(k,d){const v=n(st[k]),nv=(k=='bq'||k=='bn')?Math.max(0,Math.round(v+d)):k=='lv'?Math.max(1,Math.round((v+d)*10)/10):Math.max(0,Math.round((v+d)*100)/100);setv(k,nv||k=='bn'?fmt(nv):'')}
 function field(k,pre,ph){return`<div class="fld"><button type="button" class="st" data-s="${k}" data-d="-1" aria-label="Less">−</button><div>${pre?'<i>₹</i>':''}<input id="${k}" class="${pre?'':'nq'}" inputmode="decimal" autocomplete="off" placeholder="${ph}" aria-label="${ph}"></div><button type="button" class="st" data-s="${k}" data-d="1" aria-label="More">+</button></div>`}
@@ -103,10 +103,11 @@ const num=v=>parseFloat(String(v).replace(/,/g,''))||0;
 const estLeg=(side,p,q)=>{const v=p*q,brk=Math.min(v*.0003,20),stt=side=='S'?Math.round(v*.00025):0,txn=v*.0000307,sebi=v*1e-6,sd=side=='B'?v*.00003:0;return brk+stt+txn+sebi+sd+.18*(brk+sebi+txn)};
 function parsePosition(text){const L=text.split('\n').map(x=>x.trim()).filter(Boolean);
  for(let i=0;i<L.length;i++){const m=L[i].match(/Qty\.?\s*([\d,]+)(.*?)Avg\.?\s*([\d,]+\.\d+)/i);if(!m||/BUY|SELL/i.test(L[i]))continue;
-  const blk=L.slice(i,i+4).join(' ');if(!/Invested/i.test(blk))continue;
+  const blk=L.slice(i,i+4).join(' ');if(!/Invested|LTP/i.test(blk))continue;
   const mm=m[2].match(/M\s*:\s*([\d,]+)/i),pl=(L[i+1]||'').match(/([+-]?)\s*(\d[\d,]*\.\d\d)\s*$/),pc=L[i].match(/([+-])\s*\d+\.\d+\s*%/);
   const neg=pl?(pl[1]=='-'||(!pl[1]&&pc&&pc[1]=='-')):false,inv=blk.match(/Invested\s*([\d,]+\.\d\d)/i);
-  return{qty:num(m[1]),mtf:mm?num(mm[1]):0,avg:num(m[3]),pnl:pl?(neg?-1:1)*num(pl[2]):null,invested:inv?num(inv[1]):0,sym:((L[i+1]||'').match(/^([A-Z][A-Z0-9&-]{1,})/)||[])[1]||''}}
+  const lt=blk.match(/LTP\s*([\d,]+\.\d+)/i);
+  return{qty:num(m[1]),mtf:mm?num(mm[1]):0,avg:num(m[3]),ltp:lt?num(lt[1]):0,pnl:pl?(neg?-1:1)*num(pl[2]):null,invested:inv?num(inv[1]):0,sym:((L[i+1]||'').match(/^([A-Z][A-Z0-9&-]{1,})/)||[])[1]||''}}
  return null}
 function parseTrades(text){const L=text.split('\n').map(x=>x.trim()).filter(Boolean),out=[];
  for(let i=0;i<L.length;i++){let m=L[i].match(/Qty\.?\s*([\d,]+)\s*Avg\.?\s*([\d,]+\.\d+)/i);
@@ -138,10 +139,10 @@ function tradesUI(){const ov=document.createElement('div');ov.style.cssText='pos
  ov.querySelector('#tx').onclick=()=>ov.remove();return ov.querySelector('#tb')}
 function applyPosition(p,box){const q=p.mtf||p.qty;
  if(!q||!p.avg){box.innerHTML='<p>Found a position but not its quantity or average price.</p>';return}
- st.bs='del';st.mtf=!!p.mtf;st.bx='NSE';st.bb=fmt2(p.avg);st.bq=String(q);st.bn='0';if(p.mtf&&(st.lv=='3'||!st.lv))st.lv='4.4';
- if(p.pnl!==null&&p.qty==0){st.bl=fmt2(p.avg+p.pnl/q);st.auto=false}else st.auto=true;
+ st.bs=p.mtf?'del':'intra';st.mtf=!!p.mtf;st.bx='NSE';st.bb=fmt2(p.avg);st.bq=String(q);st.bn='0';if(p.mtf&&(st.lv=='3'||!st.lv))st.lv='4.4';
+ if(p.ltp>0){st.bl=fmt2(p.ltp);st.auto=false}else if(p.pnl!==null){st.bl=fmt2(p.avg+p.pnl/q);st.auto=false}else st.auto=true;
  for(const k of['bb','bl','bq','bn','lv'])$(k).value=st[k];$('bm').checked=st.mtf;draw();box.closest('div[style*="fixed"]').remove();
- try{toast(`Loaded ${p.sym||'position'}: ${q} shares at ${fmt2(p.avg)}${p.mtf?' (MTF)':''}`)}catch(e){}}
+ try{toast(`Loaded ${p.sym||'position'}: ${q} shares at ${fmt2(p.avg)}${p.mtf?' (MTF)':' (intraday)'}, sell at ${st.bl}`)}catch(e){}}
 function addTradesButton(){const root=document.querySelector('.bk');root.style.position='relative';
  const b=document.createElement('button');b.type='button';b.textContent='📷 Trades';b.style.cssText='position:absolute;right:0;top:-46px;width:auto;min-height:0;padding:8px 12px;border-radius:999px;border:1.5px solid var(--mu);background:var(--card);color:var(--tx);font:inherit;font-size:.85em;font-weight:600';
  const f=document.createElement('input');f.type='file';f.accept='image/*';f.multiple=true;f.hidden=true;root.append(b,f);b.onclick=()=>f.click();
