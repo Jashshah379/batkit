@@ -26,7 +26,7 @@ const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
 $('rap').innerHTML=`<div id="rmain"><label>Carat<span class="ctrow"><input id="ct" inputmode="decimal" placeholder="1.00" autocomplete="off"><select id="ctq" aria-label="Pick a size"><option value="" hidden>▾</option>${[0.5,0.7,1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}">${n<1?n.toFixed(2):n} ct</option>`).join('')}</select></span></label>
 <div class="picks">${[['sh','Shape'],['co','Colour'],['cl','Clarity']].map(([i,t])=>`<div class="p-${i}"><small>${t}</small><div class="chips" id="w-${i}"></div></div>`).join('')}</div>
 <div class="dsel"><label>Shape<select id="sh"><option value="R">Round</option><option value="P">Fancy</option></select></label><label>Colour<select id="co">${opts(COL)}</select></label><label>Clarity<select id="cl">${opts(CLA)}</select></label></div>
-<div class="two"><div class="full"><span class="step"><input id="pc" aria-label="Percent" inputmode="decimal" autocomplete="off"><button type="button" data-step="-0.5" aria-label="Less">−</button><button type="button" data-step="0.5" aria-label="More">+</button><button type="button" id="less"></button></span></div>
+<div class="two"><div class="full"><span class="step"><input id="pc" aria-label="Percent" inputmode="decimal" autocomplete="off"><button type="button" id="pcs" aria-label="Switch between minus and plus" style="width:44px;font-size:18px">±</button><button type="button" data-step="-1" aria-label="Less">−</button><button type="button" data-step="1" aria-label="More">+</button><button type="button" id="less"></button></span></div>
 <label class="rate">₹/$<span class="step"><input id="fx" inputmode="decimal" placeholder="Today's rate" autocomplete="off"><button type="button" id="fxget" aria-label="Refresh rate">⟳</button></span></label>
 <div class="quote"><button type="button" id="qshare" aria-label="Share quote" title="Share quote"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg></button></div></div>
 <p id="fxinfo" class="warn" role="status"></p>
@@ -113,7 +113,11 @@ const chips={};
 for(const id of ['sh','co','cl']){const w=$('w-'+id),sel=$(id);
  [...sel.options].forEach((o,i)=>{const d=btn(o.text,()=>{sel.selectedIndex=i;calc();flash()});d.type='button';w.append(d)});
  chips[id]=()=>[...w.children].forEach((d,k)=>{d.classList.toggle('on',k==sel.selectedIndex);d.setAttribute('aria-pressed',k==sel.selectedIndex)})}
-for(const b of document.querySelectorAll('[data-step]'))b.onclick=e=>{e.preventDefault();pctShow(Math.max(-100,+(pctValue()+ +b.dataset.step).toFixed(2)));exact=null;calc()};
+for(const b of document.querySelectorAll('[data-step]'))b.onclick=e=>{e.preventDefault();const v=pctValue(),d=+b.dataset.step,t=.25;
+ // + adds more of the same sign (-50 goes to -50.25), - takes it back toward zero
+ let n=v<0?(d>0?v-t:Math.min(0,v+t)):v>0?(d>0?v+t:Math.max(0,v-t)):d*t;
+ pctShow(Math.max(-100,+n.toFixed(2)));exact=null;calc()};
+$('pcs').onclick=e=>{e.preventDefault();pctShow(-pctValue());exact=null;calc();$('pc').focus()};
 // swipe across a box: right adds, left takes away. A tap still opens the keyboard
 function swipe(el,every,read,move){let from=null,last;
  el.addEventListener('pointerdown',e=>{from=e.pointerType!='mouse'&&document.activeElement!=el?{x:e.clientX,v:read(),moved:false}:null;last=0});
