@@ -226,7 +226,7 @@ function xlsx(cols,rows){
   ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Stones" sheetId="1" r:id="rId1"/></sheets></workbook>'],
   ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
   ['xl/styles.xml',styles],['xl/worksheets/sheet1.xml',sheet]])}
-const STONE_COLS=[{h:'#',k:'n',w:5},{h:'Diamond ID',k:'id',w:13},{h:'Stock #',k:'stock',w:16},{h:'Seller / supplier',k:'seller',w:20},{h:'Shape',k:'shape',w:12},{h:'Carat',k:'carat',w:8,n:1},{h:'Colour',k:'colour',w:8},{h:'Clarity',k:'clarity',w:8},{h:'Cut',k:'cut',w:6},{h:'Polish',k:'pol',w:7},{h:'Symmetry',k:'sym',w:9},{h:'Fluor.',k:'fluo',w:7},{h:'Lab',k:'lab',w:6},{h:'Report no',k:'report',w:13},{h:'Growth',k:'growth',w:14},{h:'Measurements',k:'meas',w:17},{h:'Depth %',k:'depth',w:9,n:1},{h:'Table %',k:'table',w:9,n:1},{h:'Crown',k:'crown',w:12},{h:'Pavilion',k:'pavilion',w:14},{h:'Girdle',k:'girdle',w:22},{h:'Culet',k:'culet',w:8},{h:'Ratio',k:'ratio',w:7,n:1},{h:'Eye clean',k:'eye',w:10},{h:'Features',k:'features',w:24},{h:'Inclusions',k:'incl',w:18},{h:'Disc % to Rap',k:'disc',w:13,n:1},{h:'$ per ct',k:'ppc',w:11,n:1},{h:'Total $',k:'total',w:11,n:1},{h:'Location',k:'location',w:18},{h:'Address',k:'address',w:36},{h:'Phone',k:'phone',w:16},{h:'Report date',k:'reportDate',w:12},{h:'Last update',k:'updated',w:12},{h:'Status',k:'status',w:22},{h:'Seen on',k:'source',w:22},{h:'Screenshot',k:'file',w:26},{h:'Check',k:'check',w:30}];
+const STONE_COLS=[{h:'#',k:'n',w:5},{h:'Diamond ID',k:'id',w:13},{h:'Stock #',k:'stock',w:16},{h:'Seller / supplier',k:'seller',w:20},{h:'Shape',k:'shape',w:12},{h:'Carat',k:'carat',w:8,n:1},{h:'Colour',k:'colour',w:8},{h:'Clarity',k:'clarity',w:8},{h:'Cut',k:'cut',w:6},{h:'Polish',k:'pol',w:7},{h:'Symmetry',k:'sym',w:9},{h:'Fluor.',k:'fluo',w:7},{h:'Lab',k:'lab',w:6},{h:'Report no',k:'report',w:13},{h:'Growth',k:'growth',w:14},{h:'Measurements',k:'meas',w:17},{h:'Depth %',k:'depth',w:9,n:1},{h:'Table %',k:'table',w:9,n:1},{h:'Crown',k:'crown',w:12},{h:'Pavilion',k:'pavilion',w:14},{h:'Girdle',k:'girdle',w:22},{h:'Culet',k:'culet',w:8},{h:'Ratio',k:'ratio',w:7,n:1},{h:'Eye clean',k:'eye',w:10},{h:'Features',k:'features',w:24},{h:'Inclusions',k:'incl',w:18},{h:'Rap $/ct',k:'rap',w:10,n:1},{h:'Rap total $',k:'rapTotal',w:12,n:1},{h:'Disc % to Rap',k:'disc',w:13,n:1},{h:'$ per ct',k:'ppc',w:11,n:1},{h:'Total $',k:'total',w:11,n:1},{h:'Location',k:'location',w:18},{h:'Address',k:'address',w:36},{h:'Phone',k:'phone',w:16},{h:'Report date',k:'reportDate',w:12},{h:'Last update',k:'updated',w:12},{h:'Status',k:'status',w:22},{h:'Seen on',k:'source',w:22},{h:'Screenshot',k:'file',w:26},{h:'Check',k:'check',w:30}];
 const NEEDS={id:'ID',stock:'Stock #',carat:'Carat',colour:'Colour',clarity:'Clarity',total:'Total',meas:'Measurements',depth:'Depth',report:'Report no',shape:'Shape'};
 const SKIP=new Set(['need','warn','src','file','error']);
 // one stone often appears in several screenshots (list, page, supplier, certificate): they share a stock or report number, so they are joined into one row
@@ -236,12 +236,78 @@ function mergeRecs(list){const groups=[],norm=s=>(s||'').toUpperCase().replace(/
   if(!g){groups.push({rec:{...r},k0:new Set(k[0]?[k[0]]:[]),k1:new Set(k[1]?[k[1]]:[]),k2:new Set(k[2]?[k[2]]:[]),need:new Set(r.need||[]),warn:new Set(r.warn||[]),src:new Set(r.src?[r.src]:[]),files:new Set([file]),err:r.error||''});continue}
   for(const [a,v] of Object.entries(r))if(!SKIP.has(a)&&(g.rec[a]===undefined||g.rec[a]===''||g.rec[a]===null))g.rec[a]=v;
   if(k[0])g.k0.add(k[0]);if(k[1])g.k1.add(k[1]);if(k[2])g.k2.add(k[2]);(r.need||[]).forEach(x=>g.need.add(x));(r.warn||[]).forEach(x=>g.warn.add(x));if(r.src)g.src.add(r.src);g.files.add(file)}
- return groups.map((g,i)=>{const r=g.rec;if(r.total&&r.carat&&!r.ppc)r.ppc=Math.round(r.total/r.carat*100)/100;
+ return groups.map((g,i)=>{const r=g.rec;if(r.rap==null&&r.ppc&&typeof r.disc=='number'&&r.disc>-99){const raw=r.ppc/(1+r.disc/100);r.rap=Math.round(raw/100)*100;if(r.carat)r.rapTotal=Math.round(r.rap*r.carat*100)/100}if(r.total&&r.carat&&!r.ppc)r.ppc=Math.round(r.total/r.carat*100)/100;
   const miss=[...g.need].filter(k=>r[k]===undefined||r[k]===''||r[k]===null).map(k=>NEEDS[k]||k);
   return {...r,n:i+1,file:[...g.files].join(', '),source:[...g.src].join(' + '),check:[g.err,...miss,...g.warn].filter(Boolean).join(', ')}})}
 async function loadBmp(file){const b=await createImageBitmap(file),m=Math.max(b.width,b.height);if(m<=3200)return b;
  const s=3200/m,c=document.createElement('canvas');c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close&&b.close();return c}
+// phone "Diamond Details" page: supplier, picture or diagram, "Round, 0.30 ct, H, VS1", grades, Lot#, Stock#, RAP% / $/CT / $ Total
+const SHAPE_ALIAS=[[/^cus\w*\.?\s*mod/i,'Cushion Modified'],[/^cush\w*\s*mod/i,'Cushion Modified'],[/^cus\w*\.?$/i,'Cushion'],[/^rad\w*\.?\s*mod/i,'Radiant'],[/^(rbc|br\w*)$/i,'Round']];
+const mobShape=t=>{t=clean(t).replace(/^[^A-Za-z]+/,'');for(const [re,v] of SHAPE_ALIAS)if(re.test(t))return v;const w=t.split(' ');const one=fixShape(w[w.length-1]);return SHAPES.includes(one)?one:fixShape(t)};
+const girdleText=t=>{const w=t.toLowerCase().replace(/-/g,' ').split(/\s+/).filter(Boolean),k=w.findIndex(x=>/^(thin|medium|thick)$/.test(x));return titleCase(k>=0&&k<w.length-1?w.slice(0,k+1).join(' ')+' - '+w.slice(k+1).join(' '):w.join(' '))};
+const GIRDLE_W='(?:(?:extremely|very|slightly)\\s+)?(?:thin|medium|thick)';
+function parseMobile(t,lines){const r={src:'Phone detail page'};t=t.replace(/_+/g,' ');
+ const L=t.split('\n').map(clean).filter(Boolean);
+ const ti=L.findIndex(l=>/\d[.,]\d\d\s*c[tl]\b/i.test(l)&&/,/.test(l));
+ const tm=ti>=0&&L[ti].match(/^(.*?),?\s*(\d[.,]\d\d)\s*c[tl]\b[\s,.]*([A-Z])[\s,.]+([A-Z0-9]{2,5})\b/i);
+ if(tm){r.shape=mobShape(tm[1]);r.carat=fixCarat(tm[2]);r.colour=tm[3].toUpperCase();const raw=tm[4].toUpperCase(),c=fixClarity(raw);r.clarity=CLAR.includes(c)&&lev(raw,c)<=1?c:''}
+ // grades line under the title: "VG, EX, EX, None" (cut, polish, symmetry, fluor) or "EX, VG, Faint" (polish, symmetry, fluor) for fancy shapes
+ const gl=ti>=0?L.slice(ti+1,ti+3).find(l=>/(none|faint|medium|strong|slight)/i.test(l)&&/\b(EX|VG|G|F)\b/i.test(l)):'';
+ if(gl){const fm=gl.match(/\b(none|faint|medium|strong|very\s+slight|very\s+strong)\b/i),before=fm?gl.slice(0,fm.index):gl;
+  const gs=before.split(/\s*[,.;]\s*/).map(x=>x.trim()).filter(x=>/^[A-Za-z]{1,2}$/.test(x)).map(fixGrade);
+  if(gs.length>=3){r.cut=gs[0];r.pol=gs[1];r.sym=gs[2]}else if(gs.length==2){r.cut='-';r.pol=gs[0];r.sym=gs[1]}
+  if(fm)r.fluo=fluor(fm[1].replace(/\s+/g,' '))}
+ const lot=t.match(/Lot\s*#?[ \t]*(\d{8,10})/i);if(lot)r.id=lot[1];
+ const sk=t.match(/Stock\s*#?[ \t]*([A-Za-z0-9][A-Za-z0-9._\/-]{2,24})/i);if(sk&&/\d/.test(sk[1]))r.stock=sk[1].replace(/[.\-_\/]+$/,'');
+ // supplier: avatar initials followed by the company name in capitals
+ for(const l of ti>=0?L.slice(0,ti):L){const m=l.match(/^(\S{1,3})\s+([A-Z][A-Z0-9&.,'()\- ]{3,60})$/);if(!m)continue;const w=m[2].trim().split(' ');
+  if(w.length>=2||/^[A-Z]{2,3}$/.test(m[1])){const ini=(w[0][0]+(w[1]?w[1][0]:'')).toUpperCase(),a=m[1].toUpperCase().replace(/[^A-Z]/g,'');if(!a||ini.startsWith(a.slice(0,2))||a.startsWith(ini.slice(0,1))){r.seller=m[2].trim();break}}}
+ if(!r.seller){const sl=(ti>=0?L.slice(0,ti):L).find(l=>/^[A-Z][A-Z0-9&.,'()\- ]{5,60}$/.test(l)&&/\s/.test(l)&&!/\b(USD|RAP|TOTAL|PRICE|CASH|OVERVIEW)\b/.test(l));if(sl)r.seller=sl}
+ if(r.seller)r.seller=r.seller.replace(/\.(?=[A-Z])/g,'. ').replace(/\s+/g,' ').trim()
+ // price row: "Price -67.4 424 127"
+ const pr=t.match(/Pri[ce]{1,2}\s*([-=−–~—]?)\s*(\d{1,3}\.\d)\s+\$?\s*([\d,]+(?:\.\d+)?)\s+\$?\s*([\d,]+(?:\.\d+)?)/i);
+ const warn=[];
+ if(pr){let d=+pr[2];const neg=pr[1]!=='';r.disc=neg||d>=0?(neg?-d:-d):d;if(!neg)warn.push('Check the discount sign');r.ppc=money(pr[3]);r.total=money(pr[4])}
+ // the profile diagram (when the page shows one): table, depth, girdle and culet
+ const pi=L.findIndex(l=>/Profile\s+(not\s+)?to\s+a/i.test(l));
+ if(pi>=0){const si=Math.max(0,L.findIndex(l=>/^\S{1,3}\s+[A-Z][A-Z .&]{3,}$/.test(l)||/Diamond Details/i.test(l))),reg=L.slice(si,pi+1);
+  const txt=reg.join(' ').replace(/[0-9.]+\s*[%°]/g,' ').replace(/[^A-Za-z() -]/g,' ').replace(/\(\s*([A-Za-z]+)\s*\)/g,' <$1> ').replace(/[()]/g,' ').replace(/\s+/g,' ');
+  const gm=txt.match(new RegExp('('+GIRDLE_W+'(?:\\s*-?\\s*'+GIRDLE_W+')?)(?:\\s+[A-Za-z]{1,3})?\\s*<(faceted|polished|bruted)>','i'));
+  if(gm)r.girdle=girdleText(gm[1])+', '+titleCase(gm[2]);
+  const cm=txt.match(/\b(none|very small|small|medium|large|pointed)\b\s*(?:New\b\s*)?Profile/i);if(cm)r.culet=titleCase(cm[1]);
+  const pcs=[...reg.join(' ').matchAll(/(\d{2}(?:\.\d)?)\s*%/g)].map(x=>+x[1]);
+  const simple=/not to actual/i.test(L[pi]);
+  if(simple){if(pcs.length>=2){const tb=pcs.find(x=>x>=50&&x<=80);r.table=tb;const dp=pcs.filter(x=>x>=50&&x<=80&&x!==tb)[0];if(dp)r.depth=dp}}
+  else{const tl=reg.find(l=>/^\W*50\s*%\s+\W*(\d\d(?:\.\d)?)\s*%/.test(l));const tm2=tl&&tl.match(/^\W*50\s*%\s+\W*(\d\d(?:\.\d)?)\s*%/);if(tm2&&+tm2[1]>=50&&+tm2[1]<=80)r.table=+tm2[1]}
+ }
+ const need=[];if(!r.clarity)need.push('clarity');if(!r.carat)need.push('carat');if(!r.stock)need.push('stock');if(!r.total)need.push('total');
+ if(r.total&&r.carat&&r.ppc&&Math.abs(r.total/r.carat-r.ppc)/r.ppc>.03)warn.push('Price per ct does not match total');
+ if(r.carat&&(r.carat<.1||r.carat>30))warn.push('Check the carat');
+ r.need=need;r.warn=warn;return r}
+// the price row is small print, so digits like 5 and 9 get swapped. Read it again at several sizes and keep the reading that fits the Rap price list and carat
+let RAPJ=null;const rapList=()=>RAPJ||(RAPJ=fetch('prices.json').then(x=>x.json()).catch(()=>({blocks:[]})));
+async function rapPerCt(shape,ct,colour,clarity){const code=shape=='Round'?'R':shape=='Pear'?'P':'';if(!code||!ct)return null;const list=await rapList(),COL='DEFGHIJKLMN'.split(''),CLA=['IF','VVS1','VVS2','VS1','VS2','SI1','SI2','SI3','I1','I2','I3'];
+ const c=Math.floor(ct*100+1e-6)/100,b=(list.blocks||[]).find(b=>b.shape==code&&c>=b.lo&&c<=b.hi);if(!b||COL.indexOf(colour)<0||CLA.indexOf(clarity)<0)return null;
+ const small=Object.keys(b.rows).length==5,row=small?['D-F','D-F','D-F','G-H','G-H','I-J','I-J','K-L','K-L','M-N','M-N'][COL.indexOf(colour)]:colour,col=small?[0,0,0,1,1,2,3,4,5,6,7][CLA.indexOf(clarity)]:CLA.indexOf(clarity);
+ const v=b.rows[row]&&b.rows[row][col];return v==null?null:Math.round(v*100)}
+const PRICE_RE=/Pri[ce]{1,2}\s*([-=−–~—]?)\s*(\d{1,3}\.\d)\s+\$?\s*([\d,]+(?:\.\d+)?)\s+\$?\s*([\d,]+(?:\.\d+)?)/i;
+async function fixMobilePrice(bmp,W,k1,d1,r){
+ const ln=d1.lines.find(l=>/RAP\s*%|\$\s*\/\s*CT/i.test(l.text)),cands=[];
+ if(r.ppc!=null&&r.disc!=null)cands.push({disc:r.disc,ppc:r.ppc,total:r.total});
+ if(ln){const y=ln.bbox.y0/k1;
+  for(const k of [3,3.5,4,4.5,5]){try{const a=await readArea(bmp,0,Math.max(0,y-8),W,130,k,6),m=a.text.match(PRICE_RE);if(m)cands.push({disc:-(+m[2]),ppc:money(m[3]),total:money(m[4])})}catch(e){}}}
+ if(!cands.length)return;
+ const rap=await rapPerCt(r.shape,r.carat,r.colour,r.clarity),key=c=>c.disc+'|'+c.ppc+'|'+c.total,votes={};cands.forEach(c=>votes[key(c)]=(votes[key(c)]||0)+1);
+ const score=c=>{let e=0;if(r.carat&&c.ppc&&c.total)e+=Math.max(0,Math.abs(c.total-c.ppc*r.carat)-1)/c.total*100*8;
+  if(rap&&c.ppc){e+=Math.abs((c.ppc/rap-1)*100-c.disc)*4}if(c.disc<-90)e+=30;return e-votes[key(c)]*.1};
+ cands.sort((a,b)=>score(a)-score(b));const b=cands[0];r.disc=b.disc;r.ppc=b.ppc;r.total=b.total;
+ const warn=r.warn||(r.warn=[]),i=warn.indexOf('Check the discount sign');if(i>=0)warn.splice(i,1);
+ if(rap){const imp=(r.ppc/rap-1)*100;if(Math.abs(imp-r.disc)>.6){r.disc=Math.round(imp*10)/10;warn.push('Discount worked out from the Rap list')}}
+ else if(votes[key(b)]*2<=cands.length)warn.push('Price numbers were hard to read, check them');
+ if(r.total&&r.carat&&r.ppc&&Math.abs(r.total-r.ppc*r.carat)>Math.max(1.5,r.total*.015)&&!warn.includes('Price per ct does not match total'))warn.push('Price per ct does not match total');
+ r.need=(r.need||[]).filter(x=>x!='total'||!r.total)}
 function detectKind(lines,text){
+ if(/Lot\s*#/i.test(text)&&/(RAP\s*%|\$\s*\/\s*CT)/i.test(text)&&/Stock\s*#/i.test(text))return 'mobile';
  if(lines.some(l=>/seller|diamond\s*id|measurements/i.test(l.t)&&/status|shape|clarity|location|diamond/i.test(l.t)))return 'table';
  if(/Cut\W{0,3}\s*\S+?\s*Pol\W{0,3}\s*[A-Za-z-]+?\s*Sym/i.test(text)&&/Stock\s*#/i.test(text))return 'cards';
  if(/Stock\s*#/i.test(text)&&/(Total\s*Price|Product\s*Details|Supplier)/i.test(text))return 'page';
@@ -256,13 +322,13 @@ async function readImage(file,log){
  const words=(d1.words||d1.lines.flatMap(l=>l.words||[])).map(w=>({text:w.text,bbox:{x0:w.bbox.x0/k1,x1:w.bbox.x1/k1,y0:w.bbox.y0/k1,y1:w.bbox.y1/k1}}));
  const kind=detectKind(lines,d1.text);
  if(kind=='table'){const r=await readTable(bmp,lines,log);return [r]}
- log(kind=='cards'?'Reading the stones in the list':kind=='cert'?'Reading the grading report':kind=='page'?'Reading the product details':'Trying to make sense of it',.5);
+ log(kind=='mobile'?'Reading the stone details':kind=='cards'?'Reading the stones in the list':kind=='cert'?'Reading the grading report':kind=='page'?'Reading the product details':'Trying to make sense of it',.5);
  let out;
  if(kind=='cert'){const wide=W/H>1.3,[lx,lw]=wide?[0,.42]:[0,.78],k=Math.min(3.5,1700/(W*lw));
   const [lt,mid]=await Promise.all([readArea(bmp,W*lx,0,W*lw,H,k,6),wide?readArea(bmp,W*.46,H*.32,W*.33,H*.28,4,11):null]);
   const wl=(wide?mid:lt),ws=(wl.words||[]).map(w=>({text:w.text,bbox:{x0:w.bbox.x0,x1:w.bbox.x1,y0:w.bbox.y0,y1:w.bbox.y1}}));
   out=[parseCert(lt.text+'\n'+d1.text,ws,W,H)]}
- else if(kind=='cards')out=parseCards(lines);else if(kind=='page')out=[parsePage(d1.text)];else out=[];
+ else if(kind=='mobile'){out=[parseMobile(d1.text,lines)];try{await fixMobilePrice(bmp,W,k1,d1,out[0])}catch(e){}}else if(kind=='cards')out=parseCards(lines);else if(kind=='page')out=[parsePage(d1.text)];else out=[];
  log('Checking the numbers',.9);
  return out.length?out:[{error:'Could not tell what this picture shows',need:[],warn:[]}]}
 /* ---- progress bar, keep-awake and resume ---- */
