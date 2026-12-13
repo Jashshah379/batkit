@@ -26,7 +26,7 @@ let lockedFile=null;
 const lockedMsg=f=>f.name+' is password-protected. Unlock it first.';
 function isLocked(f,e){if(e.name!='PasswordException'&&!/is encrypted/i.test(e.message))return false;lockedFile=f;return true}
 function offerUnlock(){const f=lockedFile;if(!f)return;const b=document.createElement('button');b.type='button';b.className='go';b.innerHTML=icon('unlock')+' Unlock it now';
- b.onclick=()=>{openTool('Lock & unlock PDF');files=[f];list()};$('msg').append(b)}
+ b.onclick=()=>{openTool('Lock & unlock PDF');files=[f];list();thumbs()};$('msg').append(b)}
 function showLocked(f,e){if(!isLocked(f,e))return false;$('msg').textContent=lockedMsg(f);offerUnlock();return true}
 const damaged=f=>Error('Cannot open '+f.name+'. It may be damaged or not really a PDF.');
 const open=async f=>{try{const d=await PDFLib.PDFDocument.load(await f.arrayBuffer());d.getPageCount();return d}catch(e){throw isLocked(f,e)?Error(lockedMsg(f)):damaged(f)}};
@@ -63,17 +63,24 @@ const tools={
    const text=$('w').value.trim();if(!text)throw Error('Type the text to put on top.');
    const small=$('wsmall').checked;
    return seq(async f=>{if(isPdf(f))return markPdf(f,text);const m=await markImage(f,text);return small?under(m,200*1024):m})}},
- 'Lock & unlock PDF':{accept:pdf,preview:lockShow,init:lockInit,opts:'<label>Do what<select id="lm"><option value="unlock">Unlock (remove a password)</option><option value="lock">Lock (add a password)</option></select></label><input id="pw" type="password" placeholder="PDF password" autocomplete="off"><input id="pw2" type="password" placeholder="Type the password again" autocomplete="off">',run:()=>{
+ 'Lock & unlock PDF':{accept:pdf,preview:lockShow,init:lockInit,opts:`<div class="lk"><div id="lstat"></div>
+  <div class="seg2" role="group" aria-label="Do what"><button type="button" data-m="unlock" aria-pressed="true">Unlock</button><button type="button" data-m="lock" aria-pressed="false">Lock</button></div>
+  <select id="lm" hidden><option value="unlock">Unlock</option><option value="lock">Lock</option></select>
+  <div class="pwrow"><input id="pw" type="password" placeholder="Password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button type="button" id="pweye">Show</button></div>
+  <div class="pwrow" id="pw2row"><input id="pw2" type="password" placeholder="Type the password again" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div>
+  <div id="pwhint"></div></div>`,run:async()=>{
    const lock=$('lm').value=='lock',pw=$('pw').value;
-   if(lock&&!pw)throw Error('Type a password to lock with.');
-   if(lock&&pw!==$('pw2').value)throw Error('The two passwords do not match.');
-   return seq(async f=>{
+   if(!pw&&(lock||lockInfo.some(Boolean))){$('pw').focus();throw Error(lock?'Type a password to lock with.':'Type the password to unlock.')}
+   if(lock&&pw!==$('pw2').value){$('pw2').focus();throw Error('The two passwords do not match.')}
+   try{return await seq(async f=>{
+    if(lock&&lockInfo[files.indexOf(f)])throw Error(f.name+' is already locked. Unlock it first.');
     const m=await Module({locateFile:()=>'qpdf.wasm',noInitialRun:true,print:()=>{},printErr:()=>{}});
     m.FS.writeFile('/in.pdf',new Uint8Array(await f.arrayBuffer()));
     const args=lock?['--encrypt',pw,pw,'256','--','/in.pdf','/out.pdf']:['--password='+pw,'--decrypt','/in.pdf','/out.pdf'];
     let code;try{code=m.callMain(args)}catch(e){code=e.status}
-    if(code!==0&&code!==3)throw Error(lock?'Could not lock '+f.name+'. If it already has a password, unlock it first.':'Could not unlock '+f.name+'. Check the password.');
-    return named(new Blob([m.FS.readFile('/out.pdf')],{type:pdf}),base(f)+(lock?'-locked':'-unlocked')+'.pdf')})}},
+    if(code!==0&&code!==3)throw Error(lock?'Could not lock '+f.name+'.':'Wrong password for '+f.name+'. Check it and try again.');
+    return named(new Blob([m.FS.readFile('/out.pdf')],{type:pdf}),base(f)+(lock?'-locked':'-unlocked')+'.pdf')})}
+   catch(e){if(!lock){$('pw').focus();$('pw').select()}throw e}}},
  'Merge PDFs':{accept:pdf,run:async()=>{const d=await PDFLib.PDFDocument.create();
    for(const f of files){const s=await open(f);(await d.copyPages(s,s.getPageIndices())).forEach(p=>d.addPage(p))}
    return [await pdfFile(d,base(files[0])+'-merged.pdf')]}}
@@ -93,11 +100,32 @@ async function markShow(mine){const stage=$('wstage');stage.innerHTML='';markPag
   markPage=page;const c=document.createElement('canvas');c.id='wcanvas';c.width=page.width;c.height=page.height;stage.innerHTML='';stage.append(c);markDraw()}
  catch(e){if(mine==job&&!showLocked(f,e))$('msg').textContent='Cannot show a preview of '+f.name+'.'}}
 function markInit(){$('w').value=kycText();$('w').oninput=()=>{reset();markDraw()};$('wkyc').onclick=()=>{$('w').value=kycText();reset();markDraw()}}
-// a file that already has a password is set to unlock, any other to lock
-const lockFields=()=>{$('pw2').style.display=$('lm').value=='lock'?'':'none'};
-function lockInit(){$('lm').value='unlock';$('lm').onchange=lockFields;lockFields()}
-async function lockShow(mine){if(!files[0])return;
- try{await need();const has=await locked(files[0]);if(mine!=job)return;$('lm').value=has?'unlock':'lock';lockFields()}catch(e){}}
+// Lock & unlock: a locked PDF is set to unlock, any other to lock; the screen says which files are locked
+let lockInfo=[];
+function lockStat(){const N=files.length,n=lockInfo.filter(Boolean).length,t=$('lstat');if(!t)return;
+ t.textContent=!N?'Choose a PDF. BatKit checks whether it is locked.':lockInfo.length<N?'Checking…':
+  n==N?(N==1?'This PDF is locked. Type its password to unlock it.':'All '+N+' PDFs are locked. One password is used for all of them.'):
+  !n?(N==1?'This PDF is not locked. Choose a password to lock it.':'None of these PDFs are locked. Choose a password to lock them.'):
+  n+' of '+N+' PDFs are locked. One password is used for all of them.'}
+function lockBadges(){[...$('list').children].forEach((li,i)=>{li.querySelector('.badge')?.remove();const v=lockInfo[i];if(v===undefined)return;
+ const b=document.createElement('span');b.className='badge';b.textContent=v===null?'Cannot read':v?'Locked':'Open';li.querySelector('span').after(b)})}
+function lockHint(){const h=$('pwhint');if(!h)return;const m=$('lm').value,a=$('pw').value,c=$('pw2').value;h.className='';
+ if(m!='lock'){h.textContent=files.length&&lockInfo.length&&lockInfo.every(Boolean)?'':'A PDF that opens freely can still block printing or editing. Leave the password empty to remove those blocks.';return}
+ if(!a)h.textContent='Anyone with the password can open the PDF. BatKit cannot recover a lost password.';
+ else if(a.length<6){h.textContent='Short password. 6 or more characters is safer.';h.className='bad'}
+ else if(c&&a!==c){h.textContent='The two passwords do not match.';h.className='bad'}
+ else if(c){h.textContent='Passwords match.';h.className='ok'}
+ else h.textContent='Type it again to confirm.'}
+function lockSet(m){$('lm').value=m;for(const b of document.querySelectorAll('.seg2 button'))b.setAttribute('aria-pressed',b.dataset.m==m);
+ $('pw2row').style.display=m=='lock'?'':'none';$('pw').placeholder=m=='lock'?'Choose a password':'Password to unlock';$('run').textContent=m=='lock'?'Lock PDF':'Unlock PDF';lockHint()}
+function lockInit(){lockInfo=[];for(const b of document.querySelectorAll('.seg2 button'))b.onclick=()=>{lockSet(b.dataset.m);reset()};
+ $('pw').oninput=$('pw2').oninput=()=>{reset();lockHint()};
+ $('pweye').onclick=()=>{const show=$('pw').type=='password';$('pw').type=$('pw2').type=show?'text':'password';$('pweye').textContent=show?'Hide':'Show'};
+ for(const el of [$('pw'),$('pw2')])el.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();$('run').click()}};
+ lockSet('unlock');lockStat()}
+async function lockShow(mine){lockInfo=[];lockBadges();lockStat();if(!files.length)return lockSet('unlock');
+ try{await need();const r=[];for(const f of files){try{r.push(await locked(f))}catch(e){r.push(null)}}
+  if(mine!=job)return;lockInfo=r;const n=r.filter(Boolean).length;lockSet(n?'unlock':'lock');lockBadges();lockStat();$('pw').focus()}catch(e){}}
 let failed=[];
 // the picture-only choices are hidden when every chosen file is a PDF
 function compressShow(){const onlyPdf=files.length>0&&files.every(isPdf);$('cimg').style.display=onlyPdf?'none':'';
@@ -173,10 +201,10 @@ const icon=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="$
 const info={'Compress':['shrink','Photos and PDFs, e.g. under 200 KB'],'Convert':['swap','Image formats, PDF to images'],'Merge PDFs':['merge','Join into one file'],'Lock & unlock PDF':['unlock','Add or remove a password'],'Organise & split':['pages','Reorder, rotate, delete, split'],'Watermark & KYC':['drop','KYC copy or any text, with preview']};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return {}}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let curName;
-function openTool(name){need().catch(()=>{});cur=tools[name];curName=name;files=[];pages=[];job++;$('run').disabled=false;reset();list();$('title').textContent=name;$('file').value='';$('file').accept=cur.accept;$('file').multiple=!cur.one;
+function openTool(name){need().catch(()=>{});cur=tools[name];curName=name;files=[];pages=[];job++;$('run').disabled=false;reset();list();$('title').textContent=name;$('file').value='';$('file').accept=cur.accept;$('file').multiple=!cur.one;$('run').textContent='Start';
  $('opts').innerHTML=cur.opts||'';const saved=store.get('opts')[name]||{};
  for(const el of $('opts').querySelectorAll('select'))if(saved[el.id]!==undefined)el.value=saved[el.id];
- document.querySelector('label.pick').style.display=cur.nofile?'none':'';$('list').style.display=cur.nofile?'none':'';$('home').hidden=true;$('tool').hidden=false;scrollTo(0,0)}
+ document.querySelector('label.pick').style.display=cur.nofile?'none':'';$('pastebar').style.display=cur.nofile?'none':'';$('list').style.display=cur.nofile?'none':'';$('home').hidden=true;$('tool').hidden=false;scrollTo(0,0)}
 function used(){const u=store.get('uses'),o=store.get('opts');u[curName]=(u[curName]||0)+1;store.set('uses',u);
  o[curName]={};for(const el of $('opts').querySelectorAll('select'))o[curName][el.id]=el.value;store.set('opts',o)}
 // most used first; ties keep the default order above
@@ -193,7 +221,7 @@ function renderHome(){const u=store.get('uses'),names=Object.keys(info).sort((a,
  const dl=document.createElement('div');dl.className='wrap';
  dl.innerHTML='<button class="card"><i data-t="img">'+icon('save')+'</i><b>Save from link</b><small>Direct video or file links</small></button>';
  dl.firstChild.onclick=openLink;grid.prepend(dl);
- const pick=document.createElement('div');pick.className='wrap';pick.innerHTML=up;grid.prepend(pick);
+ const pick=document.createElement('div');pick.className='wrap';pick.innerHTML=up;grid.prepend(pick);const pt=document.createElement('div');pt.className='wrap';pt.innerHTML='<button class="card"><i data-t="img">'+icon('upload')+'</i><b>Paste file</b><small>From the clipboard</small></button>';pt.firstChild.onclick=pasteFiles;pick.after(pt);
  $('any').onchange=e=>suggest([...e.target.files])}
 // a number typed or pasted any common way -> digits with country code; a bare 10-digit number is Indian
 // saves a link that points straight at a file. Video sites' page links are not files and are turned away
@@ -271,13 +299,49 @@ const printable=f=>/^(application\/pdf|image\/(jpeg|png|webp))$/.test(f.type);
 let made=[];
 $('newname').oninput=()=>{const n=$('newname').value.replace(/[\\/:*?"<>|]/g,'-').trim();
  out=made.map((f,i)=>n?named(f,n+(made.length>1?'-'+(i+1):'')+(f.name.match(/\.[^.]+$/)?.[0]||'')):f)};
-function showDone(){made=out;$('newname').value='';$('newname').placeholder='Rename: '+base(out[0])+(out.length>1?' (and others)':'');$('done').hidden=false;$('share').hidden=!navigator.canShare?.({files:out});$('print').hidden=!out.some(printable)}
+function showDone(){made=out;$('newname').value='';$('newname').placeholder='Rename: '+base(out[0])+(out.length>1?' (and others)':'');$('done').hidden=false;$('share').hidden=!navigator.canShare?.({files:out});$('copy').hidden=!navigator.clipboard?.write;$('print').hidden=!out.some(printable)}
 // every file is saved on its own; the short gap stops browsers dropping some of a large batch
 $('save').onclick=async()=>{const files=out,b=$('save');b.disabled=true;
  for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();
   if(files.length>1)await new Promise(ok=>setTimeout(ok,300))}
  b.disabled=false};
 $('share').onclick=async()=>{try{await navigator.share({files:out})}catch(e){if(e.name!='AbortError')$('msg').textContent='Could not share. Use Save instead.'}};
+// Copy: a picture goes on the clipboard to paste into WhatsApp, Mail or Notes. A web page cannot put a PDF there, so a PDF goes to the share sheet, which has its own Copy
+async function pngOf(f){if(f.type=='image/png')return f;const i=await load(f),c=document.createElement('canvas');c.width=i.width;c.height=i.height;c.getContext('2d').drawImage(i,0,0);return await blob(c,'image/png')}
+$('copy').onclick=async()=>{const b=$('copy'),lab=b.querySelector('span'),msg=$('msg');b.disabled=true;
+ try{const img=out.find(f=>/^image\//.test(f.type));
+  if(img){await navigator.clipboard.write([new ClipboardItem({'image/png':pngOf(img)})]);
+   msg.textContent=out.length>1?'Copied the first picture. Use Save or Share to get all '+out.length+' files.':'Copied. Paste it into WhatsApp, Mail or Notes.';lab.textContent='Copied';setTimeout(()=>lab.textContent='Copy',1800)}
+  else{const f=out[0];
+   if(window.ClipboardItem&&ClipboardItem.supports&&ClipboardItem.supports(f.type)){await navigator.clipboard.write([new ClipboardItem({[f.type]:f})]);msg.textContent='Copied.';lab.textContent='Copied';setTimeout(()=>lab.textContent='Copy',1800)}
+   else if(navigator.canShare?.({files:[f]})){msg.textContent='A web page cannot copy a PDF. In the sheet that opens, tap Copy.';await navigator.share({files:[f]})}
+   else msg.textContent='This browser cannot copy a PDF. Use Save instead.'}}
+ catch(e){if(e.name!='AbortError')msg.textContent='Could not copy. Use Save or Share instead.'}
+ b.disabled=false};
+// Drop or paste files: drop anywhere on the page, press paste, or use the Paste button
+const okType=f=>{const a=(cur&&cur.accept)||'';return !a||a.split(',').some(t=>{t=t.trim();return t.endsWith('/*')?f.type.startsWith(t.slice(0,-1)):t[0]=='.'?f.name.toLowerCase().endsWith(t):f.type==t})};
+const note=t=>{($('tool').hidden?$('hint'):$('msg')).textContent=t};
+function takeFiles(got){got=[...got].filter(Boolean);if(!got.length)return false;
+ if(!$('tool').hidden){if(cur.nofile)return false;const ok=got.filter(okType);if(!ok.length){$('msg').textContent='This tool does not take that kind of file.';return true}
+  files=cur.one?ok.slice(0,1):files.concat(ok);reset();list();thumbs();if(ok.length<got.length)setTimeout(()=>{if(!$('msg').textContent)$('msg').textContent='Skipped '+(got.length-ok.length)+' file(s) this tool cannot use.'},60);return true}
+ if(!$('home').hidden){const ok=got.filter(f=>isPdf(f)||/^image\//.test(f.type));if(ok.length){suggest(ok);return true}note('BatKit takes PDFs and pictures.');return true}
+ return false}
+let dragN=0;const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();dragN++;document.body.classList.add('drag')});
+addEventListener('dragover',e=>{if(hasFiles(e))e.preventDefault()});
+addEventListener('dragleave',e=>{if(!hasFiles(e))return;dragN=Math.max(0,dragN-1);if(!dragN)document.body.classList.remove('drag')});
+addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();dragN=0;document.body.classList.remove('drag');if(!$('run').disabled)takeFiles(e.dataTransfer.files)});
+const ext=t=>t=='application/pdf'?'pdf':(t.split('/')[1]||'png').replace('jpeg','jpg');
+addEventListener('paste',e=>{const fl=[...(e.clipboardData?.files||[])];if(!fl.length)return;
+ if(takeFiles(fl.map((f,i)=>/^image\.\w+$/.test(f.name)?new File([f],'pasted-image'+(fl.length>1?'-'+(i+1):'')+'.'+ext(f.type),{type:f.type}):f)))e.preventDefault()});
+async function pasteFiles(){try{const got=[];let n=0;
+  for(const it of await navigator.clipboard.read())for(const t of it.types)if(/^image\//.test(t)||t=='application/pdf'){got.push(new File([await it.getType(t)],'pasted-'+(++n)+'.'+ext(t),{type:t}));break}
+  if(!got.length)return note('There is no picture or PDF on the clipboard. Copy one first.');
+  takeFiles(got)}
+ catch(e){note('Could not paste. Use Choose files instead.')}}
+$('pastebtn').onclick=pasteFiles;
+if(matchMedia('(hover:hover)').matches)$('pastetxt').textContent='Or drop files anywhere on this page, or';
+
 // every page is drawn as a picture so phones and laptops print all of them
 $('print').onclick=async()=>{const area=$('printarea'),files=out,b=$('print');b.disabled=true;area.replaceChildren();
  const add=async src=>{const img=new Image();img.src=src;area.append(img);await img.decode()};
@@ -291,21 +355,12 @@ $('print').onclick=async()=>{const area=$('printarea'),files=out,b=$('print');b.
   if(out===files)print()}
  catch(e){$('msg').textContent='Could not print this file. Save it and print from Files.'}
  finally{b.disabled=false}};
-// drag files anywhere: into the open tool, or onto the home screen for suggestions
-const fits=f=>cur.accept.split(',').some(a=>a=='image/*'?f.type.startsWith('image/'):isPdf(f));
-addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
-addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
-addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');
- const got=[...e.dataTransfer.files];if(!got.length||$('files').hidden||$('run').disabled)return;
- if($('tool').hidden)return suggest(got);
- const ok=got.filter(fits);if(ok.length){files=cur.one?ok.slice(0,1):files.concat(ok);reset();list();thumbs()}
- if(ok.length<got.length)$('msg').textContent='Some files are the wrong type for this tool.'});
 // self-update: look for a new version on open, on return to the app and hourly; reload only when nothing would be lost
 // a few seconds after opening, quietly save the PDF engines so tools also work offline
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v94';
+const VERSION='v95';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
