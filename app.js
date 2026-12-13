@@ -68,6 +68,7 @@ const tools={
   <select id="lm" hidden><option value="unlock">Unlock</option><option value="lock">Lock</option></select>
   <div class="pwrow"><input id="pw" type="password" placeholder="Password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><span class="pwbtns"><button type="button" id="pwpaste">Paste</button><button type="button" id="pweye">Show</button></span></div>
   <div class="pwrow" id="pw2row"><input id="pw2" type="password" placeholder="Type the password again" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div>
+  <div id="pwcaps"></div>
   <button type="button" id="pwgen">Make a strong password</button>
   <div id="pwhint"></div>
   <div id="lkopts"><label class="check"><input type="checkbox" id="lkopen" checked>Ask for the password to open the PDF</label>
@@ -144,6 +145,9 @@ function lockSet(m){$('lm').value=m;const lock=m=='lock';for(const b of document
 function lockClear(){lockInfo=[];lockResult=new Map;if($('pw')){$('pw').value=$('pw2').value='';$('lkretry').hidden=true;lockStat();lockHint()}}
 function lockInit(){lockInfo=[];lockResult=new Map;for(const b of document.querySelectorAll('.seg2 button'))b.onclick=()=>{lockSet(b.dataset.m);reset()};
  $('pw').oninput=$('pw2').oninput=()=>{reset();lockHint()};$('lkopen').onchange=()=>{lockSet('lock');reset()};
+ // Caps Lock: say whether it is on while typing a password (a computer keyboard only; a phone keyboard has no Caps Lock state to read)
+ if(matchMedia('(hover:hover)').matches){const caps=e=>{if(!e.getModifierState)return;const on=e.getModifierState('CapsLock'),el=$('pwcaps');el.textContent=on?'⇪ Caps Lock is ON':'Caps Lock is off';el.className=on?'on':''};
+  for(const el of [$('pw'),$('pw2')]){el.addEventListener('keydown',caps);el.addEventListener('keyup',caps);el.addEventListener('blur',()=>{$('pwcaps').textContent='';$('pwcaps').className=''})}}
  $('pwpaste').onclick=async()=>{try{const t=(await navigator.clipboard.readText()).replace(/[\r\n]+$/,'');if(!t)throw 0;$('pw').value=t;if($('lm').value=='lock')$('pw2').value=t;reset();lockHint()}catch(e){$('pw').focus();$('pwhint').textContent='Could not read the clipboard. Press and hold in the box and tap Paste.';$('pwhint').className='bad'}};
  $('pweye').onclick=()=>{const show=$('pw').type=='password';$('pw').type=$('pw2').type=show?'text':'password';$('pweye').textContent=show?'Hide':'Show'};
  $('pwgen').onclick=()=>{const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',p=[...crypto.getRandomValues(new Uint32Array(14))].map(x=>cs[x%cs.length]).join('');
@@ -393,7 +397,7 @@ $('print').onclick=async()=>{const area=$('printarea'),files=out,b=$('print');b.
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v96';
+const VERSION='v97';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
