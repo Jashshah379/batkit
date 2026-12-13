@@ -63,24 +63,37 @@ const tools={
    const text=$('w').value.trim();if(!text)throw Error('Type the text to put on top.');
    const small=$('wsmall').checked;
    return seq(async f=>{if(isPdf(f))return markPdf(f,text);const m=await markImage(f,text);return small?under(m,200*1024):m})}},
- 'Lock & unlock PDF':{accept:pdf,preview:lockShow,init:lockInit,opts:`<div class="lk"><div id="lstat"></div>
+ 'Lock & unlock PDF':{accept:pdf,preview:lockShow,init:lockInit,clear:lockClear,opts:`<div class="lk"><div id="lstat"></div>
   <div class="seg2" role="group" aria-label="Do what"><button type="button" data-m="unlock" aria-pressed="true">Unlock</button><button type="button" data-m="lock" aria-pressed="false">Lock</button></div>
   <select id="lm" hidden><option value="unlock">Unlock</option><option value="lock">Lock</option></select>
-  <div class="pwrow"><input id="pw" type="password" placeholder="Password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button type="button" id="pweye">Show</button></div>
+  <div class="pwrow"><input id="pw" type="password" placeholder="Password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><span class="pwbtns"><button type="button" id="pwpaste">Paste</button><button type="button" id="pweye">Show</button></span></div>
   <div class="pwrow" id="pw2row"><input id="pw2" type="password" placeholder="Type the password again" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div>
-  <div id="pwhint"></div></div>`,run:async()=>{
-   const lock=$('lm').value=='lock',pw=$('pw').value;
-   if(!pw&&(lock||lockInfo.some(Boolean))){$('pw').focus();throw Error(lock?'Type a password to lock with.':'Type the password to unlock.')}
-   if(lock&&pw!==$('pw2').value){$('pw2').focus();throw Error('The two passwords do not match.')}
-   try{return await seq(async f=>{
-    if(lock&&lockInfo[files.indexOf(f)])throw Error(f.name+' is already locked. Unlock it first.');
-    const m=await Module({locateFile:()=>'qpdf.wasm',noInitialRun:true,print:()=>{},printErr:()=>{}});
-    m.FS.writeFile('/in.pdf',new Uint8Array(await f.arrayBuffer()));
-    const args=lock?['--encrypt',pw,pw,'256','--','/in.pdf','/out.pdf']:['--password='+pw,'--decrypt','/in.pdf','/out.pdf'];
-    let code;try{code=m.callMain(args)}catch(e){code=e.status}
-    if(code!==0&&code!==3)throw Error(lock?'Could not lock '+f.name+'.':'Wrong password for '+f.name+'. Check it and try again.');
-    return named(new Blob([m.FS.readFile('/out.pdf')],{type:pdf}),base(f)+(lock?'-locked':'-unlocked')+'.pdf')})}
-   catch(e){if(!lock){$('pw').focus();$('pw').select()}throw e}}},
+  <button type="button" id="pwgen">Make a strong password</button>
+  <div id="pwhint"></div>
+  <div id="lkopts"><label class="check"><input type="checkbox" id="lkopen" checked>Ask for the password to open the PDF</label>
+   <label class="check"><input type="checkbox" id="lkprint">Block printing</label><label class="check"><input type="checkbox" id="lkcopy">Block copying text</label><label class="check"><input type="checkbox" id="lkedit">Block editing</label></div>
+  <label class="check"><input type="checkbox" id="pwsave">Remember this password on this device</label>
+  <div id="pwsaved"></div><button type="button" id="lkretry" hidden>Keep only the files that failed</button></div>`,run:async()=>{
+   const lock=$('lm').value=='lock',pw=$('pw').value,saved=lockSaved(),want=$('lkopen').checked,cant={print:$('lkprint').checked,copy:$('lkcopy').checked,edit:$('lkedit').checked};
+   lockResult=new Map;
+   if(lock){if(!want&&!cant.print&&!cant.copy&&!cant.edit)throw Error('Choose a password to open the PDF, or something to block.');
+    if(!pw){$('pw').focus();throw Error('Type a password to lock with.')}
+    if(pw!==$('pw2').value){$('pw2').focus();throw Error('The two passwords do not match.')}}
+   else if(!pw&&lockInfo.some(Boolean)&&!saved.length){$('pw').focus();throw Error('Type the password to unlock.')}
+   const run1=async(f,args)=>{const m=await Module({locateFile:()=>'qpdf.wasm',noInitialRun:true,print:()=>{},printErr:()=>{}});
+    m.FS.writeFile('/in.pdf',new Uint8Array(await f.arrayBuffer()));let code;try{code=m.callMain(args)}catch(e){code=e.status}
+    return code===0||code===3?new Blob([m.FS.readFile('/out.pdf')],{type:pdf}):null};
+   try{return await seq(async f=>{try{let blob,how='';
+    if(lock){if(lockInfo[files.indexOf(f)])throw Error(f.name+' is already locked. Unlock it first.');
+     const args=['--encrypt',want?pw:'',pw,'256'];if(cant.print)args.push('--print=none');if(cant.copy)args.push('--extract=n');if(cant.edit)args.push('--modify=none');args.push('--','/in.pdf','/out.pdf');
+     blob=await run1(f,args);if(!blob)throw Error('Could not lock '+f.name+'.');if($('pwsave').checked)lockSave(pw)}
+    else{const tries=[...new Set([pw,...saved])];
+     for(const t of tries){blob=await run1(f,['--password='+t,'--decrypt','/in.pdf','/out.pdf']);if(blob){how=t!==pw?'saved password':'';if(t&&t===pw&&$('pwsave').checked)lockSave(pw);break}}
+     if(!blob)throw Error('Wrong password for '+f.name+(saved.length?'. The saved passwords did not work either.':'. Check it and try again.'))}
+    lockResult.set(f,{ok:true,how});return named(blob,base(f)+(lock?'-locked':'-unlocked')+'.pdf')}
+    catch(e){lockResult.set(f,{ok:false,why:e.message});throw e}})}
+   catch(e){if(!lock){$('pw').focus();$('pw').select()}throw e}
+   finally{lockAfter()}}},
  'Merge PDFs':{accept:pdf,run:async()=>{const d=await PDFLib.PDFDocument.create();
    for(const f of files){const s=await open(f);(await d.copyPages(s,s.getPageIndices())).forEach(p=>d.addPage(p))}
    return [await pdfFile(d,base(files[0])+'-merged.pdf')]}}
@@ -101,29 +114,45 @@ async function markShow(mine){const stage=$('wstage');stage.innerHTML='';markPag
  catch(e){if(mine==job&&!showLocked(f,e))$('msg').textContent='Cannot show a preview of '+f.name+'.'}}
 function markInit(){$('w').value=kycText();$('w').oninput=()=>{reset();markDraw()};$('wkyc').onclick=()=>{$('w').value=kycText();reset();markDraw()}}
 // Lock & unlock: a locked PDF is set to unlock, any other to lock; the screen says which files are locked
-let lockInfo=[];
+let lockInfo=[],lockResult=new Map;
+const lockSaved=()=>store.get('pwsaved').list||[];
+function lockSave(p){if(!p)return;const l=lockSaved().filter(x=>x!==p);l.unshift(p);store.set('pwsaved',{list:l.slice(0,30)});lockSavedShow()}
+function lockSavedShow(){const el=$('pwsaved');if(!el)return;const n=lockSaved().length;el.innerHTML='';if(!n)return;
+ el.append(n+' saved password'+(n==1?'':'s')+' on this device. They are tried on every file you unlock. ');const b=document.createElement('button');b.type='button';b.id='pwclear';b.textContent='Clear saved';
+ b.onclick=()=>{store.set('pwsaved',{list:[]});lockSavedShow();lockHint()};el.append(b)}
 function lockStat(){const N=files.length,n=lockInfo.filter(Boolean).length,t=$('lstat');if(!t)return;
- t.textContent=!N?'Choose a PDF. BatKit checks whether it is locked.':lockInfo.length<N?'Checking…':
-  n==N?(N==1?'This PDF is locked. Type its password to unlock it.':'All '+N+' PDFs are locked. One password is used for all of them.'):
+ t.textContent=!N?'Choose PDFs. BatKit checks which ones are locked.':lockInfo.length<N?'Checking…':
+  n==N?(N==1?'This PDF is locked. Type its password to unlock it.':'All '+N+' PDFs are locked. One password is tried on all of them.'):
   !n?(N==1?'This PDF is not locked. Choose a password to lock it.':'None of these PDFs are locked. Choose a password to lock them.'):
-  n+' of '+N+' PDFs are locked. One password is used for all of them.'}
-function lockBadges(){[...$('list').children].forEach((li,i)=>{li.querySelector('.badge')?.remove();const v=lockInfo[i];if(v===undefined)return;
- const b=document.createElement('span');b.className='badge';b.textContent=v===null?'Cannot read':v?'Locked':'Open';li.querySelector('span').after(b)})}
-function lockHint(){const h=$('pwhint');if(!h)return;const m=$('lm').value,a=$('pw').value,c=$('pw2').value;h.className='';
- if(m!='lock'){h.textContent=files.length&&lockInfo.length&&lockInfo.every(Boolean)?'':'A PDF that opens freely can still block printing or editing. Leave the password empty to remove those blocks.';return}
+  n+' of '+N+' PDFs are locked. One password is tried on all of them.'}
+function lockBadges(){[...$('list').children].forEach((li,i)=>{li.querySelector('.badge')?.remove();const r=lockResult.get(files[i]),v=lockInfo[i];if(r===undefined&&v===undefined)return;
+ const b=document.createElement('span');b.className='badge';
+ if(r){b.textContent=r.ok?(r.how?'Done · saved password':'Done'):(/Wrong/.test(r.why)?'Wrong password':'Failed');if(!r.ok)b.classList.add('bad')}
+ else b.textContent=v===null?'Cannot read':v?'Locked':'Open';
+ li.querySelector('span').after(b)})}
+function lockAfter(){lockBadges();const bad=[...lockResult.values()].some(r=>!r.ok);$('lkretry').hidden=!bad||[...lockResult.values()].every(r=>!r.ok)}
+function lockHint(){const h=$('pwhint');if(!h)return;const m=$('lm').value,a=$('pw').value,c=$('pw2').value,sv=lockSaved().length;h.className='';
+ if(m!='lock'){h.textContent=files.length&&lockInfo.length&&lockInfo.every(Boolean)?(sv?'Saved passwords are tried too, so this can stay empty.':''):'A PDF that opens freely can still block printing or editing. Leave the password empty to remove those blocks.';return}
  if(!a)h.textContent='Anyone with the password can open the PDF. BatKit cannot recover a lost password.';
  else if(a.length<6){h.textContent='Short password. 6 or more characters is safer.';h.className='bad'}
  else if(c&&a!==c){h.textContent='The two passwords do not match.';h.className='bad'}
  else if(c){h.textContent='Passwords match.';h.className='ok'}
  else h.textContent='Type it again to confirm.'}
-function lockSet(m){$('lm').value=m;for(const b of document.querySelectorAll('.seg2 button'))b.setAttribute('aria-pressed',b.dataset.m==m);
- $('pw2row').style.display=m=='lock'?'':'none';$('pw').placeholder=m=='lock'?'Choose a password':'Password to unlock';$('run').textContent=m=='lock'?'Lock PDF':'Unlock PDF';lockHint()}
-function lockInit(){lockInfo=[];for(const b of document.querySelectorAll('.seg2 button'))b.onclick=()=>{lockSet(b.dataset.m);reset()};
- $('pw').oninput=$('pw2').oninput=()=>{reset();lockHint()};
+function lockSet(m){$('lm').value=m;const lock=m=='lock';for(const b of document.querySelectorAll('.seg2 button'))b.setAttribute('aria-pressed',b.dataset.m==m);
+ for(const id of ['pw2row','pwgen','lkopts'])$(id).style.display=lock?'':'none';
+ $('pw').placeholder=lock?($('lkopen').checked?'Choose a password':'Owner password (needed to change the blocks)'):'Password to unlock';$('run').textContent=lock?'Lock PDF':'Unlock PDF';lockHint()}
+function lockClear(){lockInfo=[];lockResult=new Map;if($('pw')){$('pw').value=$('pw2').value='';$('lkretry').hidden=true;lockStat();lockHint()}}
+function lockInit(){lockInfo=[];lockResult=new Map;for(const b of document.querySelectorAll('.seg2 button'))b.onclick=()=>{lockSet(b.dataset.m);reset()};
+ $('pw').oninput=$('pw2').oninput=()=>{reset();lockHint()};$('lkopen').onchange=()=>{lockSet('lock');reset()};
+ $('pwpaste').onclick=async()=>{try{const t=(await navigator.clipboard.readText()).replace(/[\r\n]+$/,'');if(!t)throw 0;$('pw').value=t;if($('lm').value=='lock')$('pw2').value=t;reset();lockHint()}catch(e){$('pw').focus();$('pwhint').textContent='Could not read the clipboard. Press and hold in the box and tap Paste.';$('pwhint').className='bad'}};
  $('pweye').onclick=()=>{const show=$('pw').type=='password';$('pw').type=$('pw2').type=show?'text':'password';$('pweye').textContent=show?'Hide':'Show'};
+ $('pwgen').onclick=()=>{const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',p=[...crypto.getRandomValues(new Uint32Array(14))].map(x=>cs[x%cs.length]).join('');
+  $('pw').value=$('pw2').value=p;$('pw').type=$('pw2').type='text';$('pweye').textContent='Hide';reset();lockHint();
+  navigator.clipboard?.writeText(p).then(()=>{$('pwhint').textContent='Made and copied. Write it down: BatKit cannot recover it.';$('pwhint').className='ok'},()=>{$('pwhint').textContent='Made. Write it down: BatKit cannot recover it.';$('pwhint').className='ok'})};
+ $('lkretry').onclick=()=>{files=files.filter(f=>lockResult.get(f)&&!lockResult.get(f).ok);lockResult=new Map;reset();list();thumbs();$('lkretry').hidden=true;$('pw').focus();$('pw').select()};
  for(const el of [$('pw'),$('pw2')])el.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();$('run').click()}};
- lockSet('unlock');lockStat()}
-async function lockShow(mine){lockInfo=[];lockBadges();lockStat();if(!files.length)return lockSet('unlock');
+ lockSet('unlock');lockStat();lockSavedShow()}
+async function lockShow(mine){lockInfo=[];lockResult=new Map;$('lkretry').hidden=true;lockBadges();lockStat();if(!files.length)return lockSet('unlock');
  try{await need();const r=[];for(const f of files){try{r.push(await locked(f))}catch(e){r.push(null)}}
   if(mine!=job)return;lockInfo=r;const n=r.filter(Boolean).length;lockSet(n?'unlock':'lock');lockBadges();lockStat();$('pw').focus()}catch(e){}}
 let failed=[];
@@ -186,7 +215,7 @@ async function thumbs(){const mine=++job;pages=[];drawPages();$('run').disabled=
  catch(e){if(mine==job&&!showLocked(files[0],e))$('msg').textContent='Cannot open this PDF. It may be damaged.'}
  if(mine==job)$('run').disabled=false}
 function reset(){out=[];$('done').hidden=true;$('printarea').replaceChildren();$('msg').textContent=''}
-function list(){$('list').innerHTML='';files.forEach((f,i)=>{const li=document.createElement('li'),s=document.createElement('span');
+function list(){$('list').innerHTML='';$('clearall').hidden=!!(cur&&cur.nofile)||files.length<2;files.forEach((f,i)=>{const li=document.createElement('li'),s=document.createElement('span');
  s.textContent=`${f.name} (${kb(f.size)})`;li.append(s);
  for(const [t,fn] of [['↑',()=>{if(i)[files[i-1],files[i]]=[files[i],files[i-1]]}],['✕',()=>files.splice(i,1)]]){
   const b=document.createElement('button');b.textContent=t;b.onclick=()=>{fn();reset();list();thumbs()};li.append(b)}
@@ -286,6 +315,7 @@ renderHome();
 $('back').onclick=()=>{renderHome();$('tool').hidden=true;$('home').hidden=false};
 $('file').onchange=e=>{files=cur.one?[...e.target.files]:files.concat([...e.target.files]);e.target.value='';reset();list();thumbs()};
 $('opts').onchange=reset;
+$('clearall').onclick=()=>{files=[];reset();list();thumbs();cur.clear&&cur.clear()};
 $('run').onclick=async()=>{reset();failed=[];lockedFile=null;if(!files.length&&!cur.nofile)return $('msg').textContent='Choose a file first.';
  $('run').disabled=$('back').disabled=true;$('msg').textContent='Working…';
  try{await need();let res=autoName(await cur.run());const total=a=>a.reduce((n,f)=>n+f.size,0);
@@ -307,6 +337,7 @@ $('save').onclick=async()=>{const files=out,b=$('save');b.disabled=true;
  b.disabled=false};
 $('share').onclick=async()=>{try{await navigator.share({files:out})}catch(e){if(e.name!='AbortError')$('msg').textContent='Could not share. Use Save instead.'}};
 // Copy: a picture goes on the clipboard to paste into WhatsApp, Mail or Notes. A web page cannot put a PDF there, so a PDF goes to the share sheet, which has its own Copy
+async function firstPagePng(f){await need();const d=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;try{const p=await d.getPage(1),v=p.getViewport({scale:2}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return await blob(c,'image/png')}finally{await d.destroy()}}
 async function pngOf(f){if(f.type=='image/png')return f;const i=await load(f),c=document.createElement('canvas');c.width=i.width;c.height=i.height;c.getContext('2d').drawImage(i,0,0);return await blob(c,'image/png')}
 $('copy').onclick=async()=>{const b=$('copy'),lab=b.querySelector('span'),msg=$('msg');b.disabled=true;
  try{const img=out.find(f=>/^image\//.test(f.type));
@@ -314,6 +345,8 @@ $('copy').onclick=async()=>{const b=$('copy'),lab=b.querySelector('span'),msg=$(
    msg.textContent=out.length>1?'Copied the first picture. Use Save or Share to get all '+out.length+' files.':'Copied. Paste it into WhatsApp, Mail or Notes.';lab.textContent='Copied';setTimeout(()=>lab.textContent='Copy',1800)}
   else{const f=out[0];
    if(window.ClipboardItem&&ClipboardItem.supports&&ClipboardItem.supports(f.type)){await navigator.clipboard.write([new ClipboardItem({[f.type]:f})]);msg.textContent='Copied.';lab.textContent='Copied';setTimeout(()=>lab.textContent='Copy',1800)}
+   else if(isPdf(f)&&!matchMedia('(hover:none)').matches){await navigator.clipboard.write([new ClipboardItem({'image/png':firstPagePng(f)})]);
+    msg.textContent='Copied page 1 as a picture. A web page cannot copy a PDF file itself. Use Save for the PDF.';lab.textContent='Copied';setTimeout(()=>lab.textContent='Copy',1800)}
    else if(navigator.canShare?.({files:[f]})){msg.textContent='A web page cannot copy a PDF. In the sheet that opens, tap Copy.';await navigator.share({files:[f]})}
    else msg.textContent='This browser cannot copy a PDF. Use Save instead.'}}
  catch(e){if(e.name!='AbortError')msg.textContent='Could not copy. Use Save or Share instead.'}
@@ -360,7 +393,7 @@ $('print').onclick=async()=>{const area=$('printarea'),files=out,b=$('print');b.
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v95';
+const VERSION='v96';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
