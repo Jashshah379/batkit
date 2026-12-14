@@ -66,15 +66,16 @@ const tools={
  'Lock & unlock PDF':{accept:pdf,preview:lockShow,init:lockInit,clear:lockClear,opts:`<div class="lk"><div id="lstat"></div>
   <div class="seg2" role="group" aria-label="Do what"><button type="button" data-m="unlock" aria-pressed="true">Unlock</button><button type="button" data-m="lock" aria-pressed="false">Lock</button></div>
   <select id="lm" hidden><option value="unlock">Unlock</option><option value="lock">Lock</option></select>
-  <div class="pwrow"><input id="pw" type="password" placeholder="Password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><span class="pwbtns"><span class="cs" id="pwcase" role="group" aria-label="Password letter case"><button type="button" data-c="l" aria-pressed="false" title="Make all small letters">A↓a</button><button type="button" data-c="u" aria-pressed="false" title="Make ALL CAPITALS">a↑A</button></span><button type="button" id="pwpaste">Paste</button><button type="button" id="pweye">Show</button></span></div>
+  <div class="pwrow"><input id="pw" type="password" placeholder="Password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><span class="pwbtns"><button type="button" id="pwcase" class="cs1" title="Switch between ALL CAPITALS and small letters" aria-label="Switch between all capitals and small letters">↑</button><button type="button" id="pwpaste">Paste</button><button type="button" id="pweye">Show</button></span></div>
   <div class="pwrow" id="pw2row"><input id="pw2" type="password" placeholder="Type the password again" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div>
   <div id="pwcaps"></div>
   <button type="button" id="pwgen">Make a strong password</button>
   <div id="pwhint"></div>
-  <div id="lkopts"><label class="check"><input type="checkbox" id="lkopen" checked>Ask for the password to open the PDF</label>
+  <details id="lkmore"><summary>More options</summary>
+   <div id="lkopts"><label class="check"><input type="checkbox" id="lkopen" checked>Ask for the password to open the PDF</label>
    <label class="check"><input type="checkbox" id="lkprint">Block printing</label><label class="check"><input type="checkbox" id="lkcopy">Block copying text</label><label class="check"><input type="checkbox" id="lkedit">Block editing</label></div>
-  <label class="check"><input type="checkbox" id="pwsave">Remember this password on this device</label>
-  <div id="pwsaved"></div><button type="button" id="lkdrop" hidden></button><button type="button" id="lkretry" hidden>Keep only the files that failed</button></div>`,run:async()=>{
+   <label class="check"><input type="checkbox" id="pwsave">Remember this password on this device</label>
+   <div id="pwsaved"></div></details><button type="button" id="lkdrop" hidden></button><button type="button" id="lkretry" hidden>Keep only the files that failed</button></div>`,run:async()=>{
    const lock=$('lm').value=='lock',pw=$('pw').value,saved=lockSaved(),want=$('lkopen').checked,cant={print:$('lkprint').checked,copy:$('lkcopy').checked,edit:$('lkedit').checked};
    lockResult=new Map;
    if(lock){if(!want&&!cant.print&&!cant.copy&&!cant.edit)throw Error('Choose a password to open the PDF, or something to block.');
@@ -134,7 +135,7 @@ function lockBadges(){[...$('list').children].forEach((li,i)=>{li.querySelector(
  li.querySelector('span').after(b)})}
 function lockAfter(){lockBadges();const bad=[...lockResult.values()].some(r=>!r.ok);$('lkretry').hidden=!bad||[...lockResult.values()].every(r=>!r.ok)}
 const isUp=v=>v&&v===v.toUpperCase()&&v!==v.toLowerCase();
-function lockHint(){const h=$('pwhint');if(!h)return;{const v=$('pw').value,up=isUp(v),low=v&&v===v.toLowerCase()&&v!==v.toUpperCase();for(const b of document.querySelectorAll('#pwcase button'))b.setAttribute('aria-pressed',b.dataset.c=='u'?up:low)}const m=$('lm').value,a=$('pw').value,c=$('pw2').value,sv=lockSaved().length;h.className='';
+function lockHint(){const h=$('pwhint');if(!h)return;$('pwcase').textContent=isUp($('pw').value)?'↓':'↑';const m=$('lm').value,a=$('pw').value,c=$('pw2').value,sv=lockSaved().length;h.className='';
  if(m!='lock'){h.textContent=files.length&&lockInfo.length&&lockInfo.every(Boolean)?(sv?'Saved passwords are tried too, so this can stay empty.':''):'A PDF that opens freely can still block printing or editing. Leave the password empty to remove those blocks.';return}
  if(!a)h.textContent='Anyone with the password can open the PDF. BatKit cannot recover a lost password.';
  else if(a.length<6){h.textContent='Short password. 6 or more characters is safer.';h.className='bad'}
@@ -150,7 +151,7 @@ function lockInit(){lockInfo=[];lockResult=new Map;for(const b of document.query
  // Caps Lock: say whether it is on while typing a password (a computer keyboard only; a phone keyboard has no Caps Lock state to read)
  if(matchMedia('(hover:hover)').matches){const caps=e=>{if(!e.getModifierState)return;const on=e.getModifierState('CapsLock'),el=$('pwcaps');el.textContent=on?'⇪ Caps Lock is ON':'Caps Lock is off';el.className=on?'on':''};
   for(const el of [$('pw'),$('pw2')]){el.addEventListener('keydown',caps);el.addEventListener('keyup',caps);el.addEventListener('blur',()=>{$('pwcaps').textContent='';$('pwcaps').className=''})}}
- for(const b of document.querySelectorAll('#pwcase button'))b.onclick=()=>{const up=b.dataset.c=='u',f=v=>up?v.toUpperCase():v.toLowerCase();if(!$('pw').value)return;$('pw').value=f($('pw').value);$('pw2').value=f($('pw2').value);reset();lockHint()};
+ $('pwcase').onclick=()=>{const v=$('pw').value;if(!v)return;const up=!isUp(v),f=x=>up?x.toUpperCase():x.toLowerCase();$('pw').value=f(v);$('pw2').value=f($('pw2').value);reset();lockHint()};
  $('pwpaste').onclick=async()=>{try{const t=(await navigator.clipboard.readText()).replace(/[\r\n]+$/,'');if(!t)throw 0;$('pw').value=t;if($('lm').value=='lock')$('pw2').value=t;reset();lockHint()}catch(e){$('pw').focus();$('pwhint').textContent='Could not read the clipboard. Press and hold in the box and tap Paste.';$('pwhint').className='bad'}};
  $('pweye').onclick=()=>{const show=$('pw').type=='password';$('pw').type=$('pw2').type=show?'text':'password';$('pweye').textContent=show?'Hide':'Show'};
  $('pwgen').onclick=()=>{const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',p=[...crypto.getRandomValues(new Uint32Array(14))].map(x=>cs[x%cs.length]).join('');
@@ -401,7 +402,7 @@ $('print').onclick=async()=>{const area=$('printarea'),files=out,b=$('print');b.
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v104';
+const VERSION='v105';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
