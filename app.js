@@ -66,7 +66,7 @@ const tools={
  'Lock & unlock PDF':{accept:pdf,preview:lockShow,init:lockInit,clear:lockClear,opts:`<div class="lk"><div id="lstat"></div>
   <div class="seg2" role="group" aria-label="Do what"><button type="button" data-m="unlock" aria-pressed="true">Unlock</button><button type="button" data-m="lock" aria-pressed="false">Lock</button></div>
   <select id="lm" hidden><option value="unlock">Unlock</option><option value="lock">Lock</option></select>
-  <div class="pwrow"><input id="pw" type="password" placeholder="Password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><span class="pwbtns"><span class="cs" id="pwcase" role="group" aria-label="Password letter case"><button type="button" data-c="l" aria-pressed="false">ab</button><button type="button" data-c="u" aria-pressed="false">AB</button></span><button type="button" id="pwpaste">Paste</button><button type="button" id="pweye">Show</button></span></div>
+  <div class="pwrow"><input id="pw" type="password" placeholder="Password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><span class="pwbtns"><span class="cs" id="pwcase" role="group" aria-label="Password letter case"><button type="button" data-c="l" aria-pressed="false" title="Make all small letters">A↓a</button><button type="button" data-c="u" aria-pressed="false" title="Make ALL CAPITALS">a↑A</button></span><button type="button" id="pwpaste">Paste</button><button type="button" id="pweye">Show</button></span></div>
   <div class="pwrow" id="pw2row"><input id="pw2" type="password" placeholder="Type the password again" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div>
   <div id="pwcaps"></div>
   <button type="button" id="pwgen">Make a strong password</button>
@@ -401,7 +401,7 @@ $('print').onclick=async()=>{const area=$('printarea'),files=out,b=$('print');b.
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v103';
+const VERSION='v104';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
