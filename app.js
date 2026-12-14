@@ -74,7 +74,7 @@ const tools={
   <div id="lkopts"><label class="check"><input type="checkbox" id="lkopen" checked>Ask for the password to open the PDF</label>
    <label class="check"><input type="checkbox" id="lkprint">Block printing</label><label class="check"><input type="checkbox" id="lkcopy">Block copying text</label><label class="check"><input type="checkbox" id="lkedit">Block editing</label></div>
   <label class="check"><input type="checkbox" id="pwsave">Remember this password on this device</label>
-  <div id="pwsaved"></div><button type="button" id="lkretry" hidden>Keep only the files that failed</button></div>`,run:async()=>{
+  <div id="pwsaved"></div><button type="button" id="lkdrop" hidden></button><button type="button" id="lkretry" hidden>Keep only the files that failed</button></div>`,run:async()=>{
    const lock=$('lm').value=='lock',pw=$('pw').value,saved=lockSaved(),want=$('lkopen').checked,cant={print:$('lkprint').checked,copy:$('lkcopy').checked,edit:$('lkedit').checked};
    lockResult=new Map;
    if(lock){if(!want&&!cant.print&&!cant.copy&&!cant.edit)throw Error('Choose a password to open the PDF, or something to block.');
@@ -126,6 +126,7 @@ function lockStat(){const N=files.length,n=lockInfo.filter(Boolean).length,t=$('
   n==N?(N==1?'This PDF is locked. Type its password to unlock it.':'All '+N+' PDFs are locked. One password is tried on all of them.'):
   !n?(N==1?'This PDF is not locked. Choose a password to lock it.':'None of these PDFs are locked. Choose a password to lock them.'):
   n+' of '+N+' PDFs are locked. One password is tried on all of them.'}
+function lockDropShow(){const b=$('lkdrop');if(!b)return;const open=lockInfo.filter(v=>v===false).length,lk=lockInfo.filter(Boolean).length;b.hidden=!(open&&lk);b.textContent='Remove the '+open+' open PDF'+(open==1?'':'s')+' (not locked)'}
 function lockBadges(){[...$('list').children].forEach((li,i)=>{li.querySelector('.badge')?.remove();const r=lockResult.get(files[i]),v=lockInfo[i];if(r===undefined&&v===undefined)return;
  const b=document.createElement('span');b.className='badge';
  if(r){b.textContent=r.ok?(r.how?'Done · saved password':'Done'):(/Wrong/.test(r.why)?'Wrong password':'Failed');if(!r.ok)b.classList.add('bad')}
@@ -143,7 +144,7 @@ function lockHint(){const h=$('pwhint');if(!h)return;{const v=$('pw').value,up=i
 function lockSet(m){$('lm').value=m;const lock=m=='lock';for(const b of document.querySelectorAll('.seg2 button'))b.setAttribute('aria-pressed',b.dataset.m==m);
  for(const id of ['pw2row','pwgen','lkopts'])$(id).style.display=lock?'':'none';
  $('pw').placeholder=lock?($('lkopen').checked?'Choose a password':'Owner password (needed to change the blocks)'):'Password to unlock';$('run').textContent=lock?'Lock PDF':'Unlock PDF';lockHint()}
-function lockClear(){lockInfo=[];lockResult=new Map;if($('pw')){$('pw').value=$('pw2').value='';$('lkretry').hidden=true;lockStat();lockHint()}}
+function lockClear(){lockInfo=[];lockResult=new Map;if($('pw')){$('pw').value=$('pw2').value='';$('lkretry').hidden=true;$('lkdrop').hidden=true;lockStat();lockHint()}}
 function lockInit(){lockInfo=[];lockResult=new Map;for(const b of document.querySelectorAll('.seg2 button'))b.onclick=()=>{lockSet(b.dataset.m);reset()};
  $('pw').oninput=$('pw2').oninput=()=>{reset();lockHint()};$('lkopen').onchange=()=>{lockSet('lock');reset()};
  // Caps Lock: say whether it is on while typing a password (a computer keyboard only; a phone keyboard has no Caps Lock state to read)
@@ -155,12 +156,13 @@ function lockInit(){lockInfo=[];lockResult=new Map;for(const b of document.query
  $('pwgen').onclick=()=>{const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',p=[...crypto.getRandomValues(new Uint32Array(14))].map(x=>cs[x%cs.length]).join('');
   $('pw').value=$('pw2').value=p;$('pw').type=$('pw2').type='text';$('pweye').textContent='Hide';reset();lockHint();
   navigator.clipboard?.writeText(p).then(()=>{$('pwhint').textContent='Made and copied. Write it down: BatKit cannot recover it.';$('pwhint').className='ok'},()=>{$('pwhint').textContent='Made. Write it down: BatKit cannot recover it.';$('pwhint').className='ok'})};
+ $('lkdrop').onclick=()=>{const keep=files.filter((f,i)=>lockInfo[i]!==false);files=keep;reset();list();thumbs();$('lkdrop').hidden=true;$('pw').focus()};
  $('lkretry').onclick=()=>{files=files.filter(f=>lockResult.get(f)&&!lockResult.get(f).ok);lockResult=new Map;reset();list();thumbs();$('lkretry').hidden=true;$('pw').focus();$('pw').select()};
  for(const el of [$('pw'),$('pw2')])el.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();$('run').click()}};
  lockSet('unlock');lockStat();lockSavedShow()}
-async function lockShow(mine){lockInfo=[];lockResult=new Map;$('lkretry').hidden=true;lockBadges();lockStat();if(!files.length)return lockSet('unlock');
+async function lockShow(mine){lockInfo=[];lockResult=new Map;$('lkretry').hidden=true;$('lkdrop').hidden=true;lockBadges();lockStat();if(!files.length)return lockSet('unlock');
  try{await need();const r=[];for(const f of files){try{r.push(await locked(f))}catch(e){r.push(null)}}
-  if(mine!=job)return;lockInfo=r;const n=r.filter(Boolean).length;lockSet(n?'unlock':'lock');lockBadges();lockStat();$('pw').focus()}catch(e){}}
+  if(mine!=job)return;lockInfo=r;const n=r.filter(Boolean).length;lockSet(n?'unlock':'lock');lockBadges();lockStat();lockDropShow();$('pw').focus()}catch(e){}}
 let failed=[];
 // the picture-only choices are hidden when every chosen file is a PDF
 function compressShow(){const onlyPdf=files.length>0&&files.every(isPdf);$('cimg').style.display=onlyPdf?'none':'';
@@ -399,7 +401,7 @@ $('print').onclick=async()=>{const area=$('printarea'),files=out,b=$('print');b.
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v102';
+const VERSION='v103';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
