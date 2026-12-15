@@ -408,7 +408,7 @@ $('print').onclick=async()=>{if(NB)return nat('open',out,'Opening in Preview. Pr
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v107';
+const VERSION='v108';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
@@ -431,6 +431,20 @@ $('hard').onclick=async()=>{const b=$('hard'),fail=()=>{b.disabled=false;b.textC
   if(self.caches)for(const n of await caches.keys())if(/^(batkit|filekit)-(v\d+|libs-\d+)$/.test(n))await caches.delete(n);
   try{sessionStorage.setItem('refreshed','1')}catch(e){}
   location.reload()}catch(e){fail();toast('Could not refresh. Check internet and try again')}};
+// hold the Files tab: a sheet with the link to BatKit, to copy or share
+(()=>{const b=document.querySelector('#tabs [data-tab=files]');if(!b)return;let t=0,held=false;
+ const link=()=>location.origin+location.pathname;
+ const sheet=()=>{let o=$('linksheet');if(o)o.remove();o=document.createElement('div');o.id='linksheet';
+  o.innerHTML='<div class="ls"><b>Link to BatKit</b><input id="lsurl" readonly><div class="lsb"><button type="button" id="lscopy">Copy link</button><button type="button" id="lsshare">Share</button><button type="button" id="lsclose">Close</button></div></div>';
+  document.body.append(o);const u=$('lsurl');u.value=link();
+  const close=()=>o.remove();o.onclick=e=>{if(e.target===o)close()};$('lsclose').onclick=close;
+  $('lsshare').hidden=!navigator.share;$('lsshare').onclick=async()=>{try{await navigator.share({title:'BatKit',url:link()})}catch(e){}};
+  $('lscopy').onclick=async()=>{let ok=false;try{await navigator.clipboard.writeText(link());ok=true}catch(e){u.focus();u.select();try{ok=document.execCommand('copy')}catch(_){}}
+   $('lscopy').textContent=ok?'Copied':'Press and hold the link to copy';setTimeout(()=>{const c=$('lscopy');if(c)c.textContent='Copy link'},1800)}};
+ b.addEventListener('pointerdown',e=>{held=false;clearTimeout(t);t=setTimeout(()=>{held=true;if(navigator.vibrate)navigator.vibrate(15);sheet()},500)});
+ for(const ev of ['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>clearTimeout(t));
+ b.addEventListener('click',e=>{if(held){e.stopImmediatePropagation();e.preventDefault();held=false}},true);
+ b.addEventListener('contextmenu',e=>e.preventDefault())})();
 function toast(text){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.append(t)}
  t.textContent=text;t.hidden=false;clearTimeout(t.timer);t.timer=setTimeout(()=>t.hidden=true,3500)}
 try{if(sessionStorage.getItem('refreshed')){sessionStorage.removeItem('refreshed');toast('✓ Refreshed · '+VERSION)}}catch(e){}
