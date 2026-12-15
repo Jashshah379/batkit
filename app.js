@@ -287,13 +287,13 @@ async function fetchLink(){let u;linkReset();
   if(ext&&!/\.\w{2,5}$/.test(name))name+='.'+ext;
   linkFile=new File([blob],name,{type});$('dlgo').disabled=false;
   $('dlmsg').textContent=name+' · '+(blob.size/1048576).toFixed(1)+' MB';
-  $('dlsave').hidden=false;$('dlshare').hidden=!navigator.canShare?.({files:[linkFile]})}
+  $('dlsave').hidden=false;$('dlshare').hidden=!NB&&!navigator.canShare?.({files:[linkFile]})}
  catch(e){if(stop===linkStop)blocked()}}
 addEventListener('DOMContentLoaded',()=>{
  $('dlform').onsubmit=e=>{e.preventDefault();fetchLink()};$('dlurl').oninput=()=>linkReset();
  $('dlclose').onclick=()=>{const d=$('dl');d.close?d.close():d.removeAttribute('open');linkReset()};$('dl').onclose=()=>linkReset();
- $('dlsave').onclick=()=>{const a=document.createElement('a'),url=URL.createObjectURL(linkFile);a.href=url;a.download=linkFile.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)};
- $('dlshare').onclick=async()=>{try{await navigator.share({files:[linkFile]})}catch(e){if(e.name!='AbortError')$('dlmsg').textContent='Could not share. Use Save instead.'}}});
+ $('dlsave').onclick=()=>{if(NB)return nat('save',[linkFile]);const a=document.createElement('a'),url=URL.createObjectURL(linkFile);a.href=url;a.download=linkFile.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)};
+ $('dlshare').onclick=async()=>{if(NB)return nat('share',[linkFile]);try{await navigator.share({files:[linkFile]})}catch(e){if(e.name!='AbortError')$('dlmsg').textContent='Could not share. Use Save instead.'}}});
 function waNumber(text){const t=text.trim();let d=t.replace(/\D/g,'');
  if(t.startsWith('+'))d=d.replace(/^910(?=\d{10}$)/,'91');
  else if(d.startsWith('00'))d=d.slice(2);
@@ -338,17 +338,23 @@ const printable=f=>/^(application\/pdf|image\/(jpeg|png|webp))$/.test(f.type);
 let made=[];
 $('newname').oninput=()=>{const n=$('newname').value.replace(/[\\/:*?"<>|]/g,'-').trim();
  out=made.map((f,i)=>n?named(f,n+(made.length>1?'-'+(i+1):'')+(f.name.match(/\.[^.]+$/)?.[0]||'')):f)};
-function showDone(){made=out;$('newname').value='';$('newname').placeholder='Rename: '+base(out[0])+(out.length>1?' (and others)':'');$('done').hidden=false;$('share').hidden=!navigator.canShare?.({files:out});$('copy').hidden=!navigator.clipboard?.write;$('print').hidden=!out.some(printable)}
+function showDone(){made=out;$('newname').value='';$('newname').placeholder='Rename: '+base(out[0])+(out.length>1?' (and others)':'');$('done').hidden=false;$('share').hidden=!NB&&!navigator.canShare?.({files:out});$('copy').hidden=!NB&&!navigator.clipboard?.write;$('print').hidden=!out.some(printable)}
 // every file is saved on its own; the short gap stops browsers dropping some of a large batch
-$('save').onclick=async()=>{const files=out,b=$('save');b.disabled=true;
+// inside the BatKit menu bar app on a Mac: save, copy, share, print and paste go through the app
+const NB=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.batkit;
+const b64of=async f=>{const u=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+async function nat(act,fs,say){const arr=[];for(const f of fs)arr.push({name:f.name,data:await b64of(f)});if(say)note(say);NB.postMessage({act,files:arr})}
+window.batkitNote=t=>note(t);
+window.__nativeFiles=a=>takeFiles(a.map(x=>{const s=atob(x.data),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new File([u],x.name,{type:x.type})}));
+$('save').onclick=async()=>{if(NB)return nat('save',out,'Saving…');const files=out,b=$('save');b.disabled=true;
  for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();
   if(files.length>1)await new Promise(ok=>setTimeout(ok,300))}
  b.disabled=false};
-$('share').onclick=async()=>{try{await navigator.share({files:out})}catch(e){if(e.name!='AbortError')$('msg').textContent='Could not share. Use Save instead.'}};
+$('share').onclick=async()=>{if(NB)return nat('share',out);try{await navigator.share({files:out})}catch(e){if(e.name!='AbortError')$('msg').textContent='Could not share. Use Save instead.'}};
 // Copy: a picture goes on the clipboard to paste into WhatsApp, Mail or Notes. A web page cannot put a PDF there, so a PDF goes to the share sheet, which has its own Copy
 async function firstPagePng(f){await need();const d=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;try{const p=await d.getPage(1),v=p.getViewport({scale:2}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return await blob(c,'image/png')}finally{await d.destroy()}}
 async function pngOf(f){if(f.type=='image/png')return f;const i=await load(f),c=document.createElement('canvas');c.width=i.width;c.height=i.height;c.getContext('2d').drawImage(i,0,0);return await blob(c,'image/png')}
-$('copy').onclick=async()=>{const b=$('copy'),lab=b.querySelector('span'),msg=$('msg');b.disabled=true;
+$('copy').onclick=async()=>{if(NB)return nat('copy',out,'Copying…');const b=$('copy'),lab=b.querySelector('span'),msg=$('msg');b.disabled=true;
  try{const img=out.find(f=>/^image\//.test(f.type));
   if(img){await navigator.clipboard.write([new ClipboardItem({'image/png':pngOf(img)})]);
    msg.textContent=out.length>1?'Copied the first picture. Use Save or Share to get all '+out.length+' files.':'Copied. Paste it into WhatsApp, Mail or Notes.';lab.textContent='Copied';setTimeout(()=>lab.textContent='Copy',1800)}
@@ -374,9 +380,9 @@ addEventListener('dragover',e=>{if(hasFiles(e))e.preventDefault()});
 addEventListener('dragleave',e=>{if(!hasFiles(e))return;dragN=Math.max(0,dragN-1);if(!dragN)document.body.classList.remove('drag')});
 addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();dragN=0;document.body.classList.remove('drag');if(!$('run').disabled)takeFiles(e.dataTransfer.files)});
 const ext=t=>t=='application/pdf'?'pdf':(t.split('/')[1]||'png').replace('jpeg','jpg');
-addEventListener('paste',e=>{const fl=[...(e.clipboardData?.files||[])];if(!fl.length)return;
+addEventListener('paste',e=>{const fl=[...(e.clipboardData?.files||[])];if(!fl.length){if(NB&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName||''))NB.postMessage({act:'paste'});return}
  if(takeFiles(fl.map((f,i)=>/^image\.\w+$/.test(f.name)?new File([f],'pasted-image'+(fl.length>1?'-'+(i+1):'')+'.'+ext(f.type),{type:f.type}):f)))e.preventDefault()});
-async function pasteFiles(){try{const got=[];let n=0;
+async function pasteFiles(){if(NB)return NB.postMessage({act:'paste'});try{const got=[];let n=0;
   for(const it of await navigator.clipboard.read())for(const t of it.types)if(/^image\//.test(t)||t=='application/pdf'){got.push(new File([await it.getType(t)],'pasted-'+(++n)+'.'+ext(t),{type:t}));break}
   if(!got.length)return note('There is no picture or PDF on the clipboard. Copy one first.');
   takeFiles(got)}
@@ -385,7 +391,7 @@ $('pastebtn').onclick=pasteFiles;
 if(matchMedia('(hover:hover)').matches)$('pastetxt').textContent='Or drop files anywhere on this page, or';
 
 // every page is drawn as a picture so phones and laptops print all of them
-$('print').onclick=async()=>{const area=$('printarea'),files=out,b=$('print');b.disabled=true;area.replaceChildren();
+$('print').onclick=async()=>{if(NB)return nat('open',out,'Opening in Preview. Press ⌘P there to print.');const area=$('printarea'),files=out,b=$('print');b.disabled=true;area.replaceChildren();
  const add=async src=>{const img=new Image();img.src=src;area.append(img);await img.decode()};
  try{for(const f of files.filter(printable)){
    if(f.type!='application/pdf'){await add(URL.createObjectURL(f));continue}
@@ -402,7 +408,7 @@ $('print').onclick=async()=>{const area=$('printarea'),files=out,b=$('print');b.
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v106';
+const VERSION='v107';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
