@@ -69,6 +69,7 @@ const tools={
   <div class="pwrow"><input id="pw" type="password" placeholder="Password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><span class="pwbtns"><button type="button" id="pwcase" class="cs1" title="Switch between ALL CAPITALS and small letters" aria-label="Switch between all capitals and small letters">↑</button><button type="button" id="pwpaste">Paste</button><button type="button" id="pweye">Show</button></span></div>
   <div class="pwrow" id="pw2row"><input id="pw2" type="password" placeholder="Type the password again" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div>
   <div id="pwcaps"></div>
+  <div id="pwmanyrow"><button type="button" id="pwmanybtn">+ Try several passwords</button><textarea id="pwmany" rows="4" hidden placeholder="One password on each line. Every file is tried with all of them." autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></div>
   <button type="button" id="pwgen">Make a strong password</button>
   <div id="pwhint"></div>
   <details id="lkmore"><summary>More options</summary>
@@ -76,22 +77,23 @@ const tools={
    <label class="check"><input type="checkbox" id="lkprint">Block printing</label><label class="check"><input type="checkbox" id="lkcopy">Block copying text</label><label class="check"><input type="checkbox" id="lkedit">Block editing</label></div>
    <label class="check"><input type="checkbox" id="pwsave">Remember this password on this device</label>
    <div id="pwsaved"></div></details><button type="button" id="lkdrop" hidden></button><button type="button" id="lkretry" hidden>Keep only the files that failed</button></div>`,run:async()=>{
-   const lock=$('lm').value=='lock',pw=$('pw').value,saved=lockSaved(),want=$('lkopen').checked,cant={print:$('lkprint').checked,copy:$('lkcopy').checked,edit:$('lkedit').checked};
+   const lock=$('lm').value=='lock',pw=$('pw').value,listed=lockMany(),saved=lockSaved(),want=$('lkopen').checked,cant={print:$('lkprint').checked,copy:$('lkcopy').checked,edit:$('lkedit').checked};
    lockResult=new Map;
    if(lock){if(!want&&!cant.print&&!cant.copy&&!cant.edit)throw Error('Choose a password to open the PDF, or something to block.');
     if(!pw){$('pw').focus();throw Error('Type a password to lock with.')}
     if(pw!==$('pw2').value){$('pw2').focus();throw Error('The two passwords do not match.')}}
-   else if(!pw&&lockInfo.some(Boolean)&&!saved.length){$('pw').focus();throw Error('Type the password to unlock.')}
+   else if(!pw&&!listed.length&&lockInfo.some(Boolean)&&!saved.length){$('pw').focus();throw Error('Type the password to unlock.')}
    const run1=async(f,args)=>{const m=await Module({locateFile:()=>'qpdf.wasm',noInitialRun:true,print:()=>{},printErr:()=>{}});
     m.FS.writeFile('/in.pdf',new Uint8Array(await f.arrayBuffer()));let code;try{code=m.callMain(args)}catch(e){code=e.status}
     return code===0||code===3?new Blob([m.FS.readFile('/out.pdf')],{type:pdf}):null};
+   let lastOk;
    try{return await seq(async f=>{try{let blob,how='';
     if(lock){if(lockInfo[files.indexOf(f)])throw Error(f.name+' is already locked. Unlock it first.');
      const args=['--encrypt',want?pw:'',pw,'256'];if(cant.print)args.push('--print=none');if(cant.copy)args.push('--extract=n');if(cant.edit)args.push('--modify=none');args.push('--','/in.pdf','/out.pdf');
      blob=await run1(f,args);if(!blob)throw Error('Could not lock '+f.name+'.');if($('pwsave').checked)lockSave(pw)}
-    else{const tries=[...new Set([pw,...saved])];
-     for(const t of tries){blob=await run1(f,['--password='+t,'--decrypt','/in.pdf','/out.pdf']);if(blob){how=t!==pw?'saved password':'';if(t&&t===pw&&$('pwsave').checked)lockSave(pw);break}}
-     if(!blob)throw Error('Wrong password for '+f.name+(saved.length?'. The saved passwords did not work either.':'. Check it and try again.'))}
+    else{const tries=[...new Set([lastOk,pw,...listed,...saved].filter(x=>x!==undefined))];
+     for(const t of tries){blob=await run1(f,['--password='+t,'--decrypt','/in.pdf','/out.pdf']);if(blob){lastOk=t;how=t===pw?'':listed.includes(t)?t:'saved password';if(t&&(t===pw||listed.includes(t))&&$('pwsave').checked)lockSave(t);break}}
+     if(!blob)throw Error('Wrong password for '+f.name+(tries.length>1?'. None of the '+tries.length+' passwords worked.':'. Check it and try again.'))}
     lockResult.set(f,{ok:true,how});return named(blob,base(f)+(lock?'-locked':'-unlocked')+'.pdf')}
     catch(e){lockResult.set(f,{ok:false,why:e.message});throw e}})}
    catch(e){if(!lock){$('pw').focus();$('pw').select()}throw e}
@@ -119,41 +121,46 @@ function markInit(){$('w').value=kycText();$('w').oninput=()=>{reset();markDraw(
 let lockInfo=[],lockResult=new Map;
 const lockSaved=()=>store.get('pwsaved').list||[];
 function lockSave(p){if(!p)return;const l=lockSaved().filter(x=>x!==p);l.unshift(p);store.set('pwsaved',{list:l.slice(0,30)});lockSavedShow()}
+const lockMany=()=>$('pwmany')?[...new Set($('pwmany').value.split(/[\s,;]+/).filter(Boolean))]:[];
 function lockSavedShow(){const el=$('pwsaved');if(!el)return;const n=lockSaved().length;el.innerHTML='';if(!n)return;
  el.append(n+' saved password'+(n==1?'':'s')+' on this device. They are tried on every file you unlock. ');const b=document.createElement('button');b.type='button';b.id='pwclear';b.textContent='Clear saved';
  b.onclick=()=>{store.set('pwsaved',{list:[]});lockSavedShow();lockHint()};el.append(b)}
 function lockStat(){const N=files.length,n=lockInfo.filter(Boolean).length,t=$('lstat');if(!t)return;
  t.textContent=!N?'Choose PDFs. BatKit checks which ones are locked.':lockInfo.length<N?'Checking…':
-  n==N?(N==1?'This PDF is locked. Type its password to unlock it.':'All '+N+' PDFs are locked. One password is tried on all of them.'):
+  n==N?(N==1?'This PDF is locked. Type its password to unlock it.':'All '+N+' PDFs are locked. Every password you add is tried on all of them.'):
   !n?(N==1?'This PDF is not locked. Choose a password to lock it.':'None of these PDFs are locked. Choose a password to lock them.'):
-  n+' of '+N+' PDFs are locked. One password is tried on all of them.'}
+  n+' of '+N+' PDFs are locked. Every password you add is tried on all of them.'}
 function lockDropShow(){const b=$('lkdrop');if(!b)return;const open=lockInfo.filter(v=>v===false).length,lk=lockInfo.filter(Boolean).length;b.hidden=!(open&&lk);b.textContent='Remove the '+open+' open PDF'+(open==1?'':'s')+' (not locked)'}
 function lockBadges(){[...$('list').children].forEach((li,i)=>{li.querySelector('.badge')?.remove();const r=lockResult.get(files[i]),v=lockInfo[i];if(r===undefined&&v===undefined)return;
  const b=document.createElement('span');b.className='badge';
- if(r){b.textContent=r.ok?(r.how?'Done · saved password':'Done'):(/Wrong/.test(r.why)?'Wrong password':'Failed');if(!r.ok)b.classList.add('bad')}
+ if(r){b.textContent=r.ok?(r.how?'Done · '+r.how:'Done'):(/Wrong/.test(r.why)?'Wrong password':'Failed');if(!r.ok)b.classList.add('bad')}
  else b.textContent=v===null?'Cannot read':v?'Locked':'Open';
  li.querySelector('span').after(b)})}
 function lockAfter(){lockBadges();const bad=[...lockResult.values()].some(r=>!r.ok);$('lkretry').hidden=!bad||[...lockResult.values()].every(r=>!r.ok)}
 const isUp=v=>v&&v===v.toUpperCase()&&v!==v.toLowerCase();
 function lockHint(){const h=$('pwhint');if(!h)return;$('pwcase').textContent=isUp($('pw').value)?'↓':'↑';const m=$('lm').value,a=$('pw').value,c=$('pw2').value,sv=lockSaved().length;h.className='';
- if(m!='lock'){h.textContent=files.length&&lockInfo.length&&lockInfo.every(Boolean)?(sv?'Saved passwords are tried too, so this can stay empty.':''):'A PDF that opens freely can still block printing or editing. Leave the password empty to remove those blocks.';return}
+ if(m!='lock'){const n=lockMany().length+(a?1:0);if(n>1){h.textContent=n+' passwords will be tried on every file. The one that opens each file is shown next to it.';return}h.textContent=files.length&&lockInfo.length&&lockInfo.every(Boolean)?(sv?'Saved passwords are tried too, so this can stay empty.':''):'A PDF that opens freely can still block printing or editing. Leave the password empty to remove those blocks.';return}
  if(!a)h.textContent='Anyone with the password can open the PDF. BatKit cannot recover a lost password.';
  else if(a.length<6){h.textContent='Short password. 6 or more characters is safer.';h.className='bad'}
  else if(c&&a!==c){h.textContent='The two passwords do not match.';h.className='bad'}
  else if(c){h.textContent='Passwords match.';h.className='ok'}
  else h.textContent='Type it again to confirm.'}
 function lockSet(m){$('lm').value=m;const lock=m=='lock';for(const b of document.querySelectorAll('.seg2 button'))b.setAttribute('aria-pressed',b.dataset.m==m);
- for(const id of ['pw2row','pwgen','lkopts'])$(id).style.display=lock?'':'none';
+ for(const id of ['pw2row','pwgen','lkopts'])$(id).style.display=lock?'':'none';$('pwmanyrow').style.display=lock?'none':'';if(!lock&&$('pwmany').value)$('pwmany').hidden=false;
  $('pw').placeholder=lock?($('lkopen').checked?'Choose a password':'Owner password (needed to change the blocks)'):'Password to unlock';$('run').textContent=lock?'Lock PDF':'Unlock PDF';lockHint()}
-function lockClear(){lockInfo=[];lockResult=new Map;if($('pw')){$('pw').value=$('pw2').value='';$('lkretry').hidden=true;$('lkdrop').hidden=true;lockStat();lockHint()}}
+function lockClear(){lockInfo=[];lockResult=new Map;if($('pw')){$('pw').value=$('pw2').value=$('pwmany').value='';$('pwmany').hidden=true;$('lkretry').hidden=true;$('lkdrop').hidden=true;lockStat();lockHint()}}
 function lockInit(){lockInfo=[];lockResult=new Map;for(const b of document.querySelectorAll('.seg2 button'))b.onclick=()=>{lockSet(b.dataset.m);reset()};
- $('pw').oninput=$('pw2').oninput=()=>{reset();lockHint()};$('lkopen').onchange=()=>{lockSet('lock');reset()};
+ $('pw').oninput=$('pw2').oninput=$('pwmany').oninput=()=>{reset();lockHint()};
+ $('pwmanybtn').onclick=()=>{const t=$('pwmany');t.hidden=!t.hidden;if(!t.hidden)t.focus()};
+ // several passwords pasted into the box (one on each line, or separated by commas or spaces) go into the list
+ const toList=t=>{const w=t.split(/[\s,;]+/).filter(Boolean);if(w.length<2)return false;const m=$('pwmany');m.value=[...new Set([...lockMany(),...w])].join('\n');m.hidden=false;reset();lockHint();return true};
+ $('pw').addEventListener('paste',e=>{if($('lm').value=='lock')return;const t=e.clipboardData?.getData('text')||'';if(toList(t))e.preventDefault()});$('lkopen').onchange=()=>{lockSet('lock');reset()};
  // Caps Lock: say whether it is on while typing a password (a computer keyboard only; a phone keyboard has no Caps Lock state to read)
  if(matchMedia('(hover:hover)').matches){const caps=e=>{if(!e.getModifierState)return;const on=e.getModifierState('CapsLock'),el=$('pwcaps');el.textContent=on?'⇪ Caps Lock is ON':'Caps Lock is off';el.className=on?'on':''};
   for(const el of [$('pw'),$('pw2')]){el.addEventListener('keydown',caps);el.addEventListener('keyup',caps);el.addEventListener('blur',()=>{$('pwcaps').textContent='';$('pwcaps').className=''})}}
- $('pwcase').onclick=()=>{const v=$('pw').value;if(!v)return;const up=!isUp(v),f=x=>up?x.toUpperCase():x.toLowerCase();$('pw').value=f(v);$('pw2').value=f($('pw2').value);reset();lockHint()};
- $('pwpaste').onclick=async()=>{try{const t=(await navigator.clipboard.readText()).replace(/[\r\n]+$/,'');if(!t)throw 0;$('pw').value=t;if($('lm').value=='lock')$('pw2').value=t;reset();lockHint()}catch(e){$('pw').focus();$('pwhint').textContent='Could not read the clipboard. Press and hold in the box and tap Paste.';$('pwhint').className='bad'}};
- $('pweye').onclick=()=>{const show=$('pw').type=='password';$('pw').type=$('pw2').type=show?'text':'password';$('pweye').textContent=show?'Hide':'Show'};
+ $('pwcase').onclick=()=>{const v=$('pw').value;if(!v)return;const up=!isUp(v),f=x=>up?x.toUpperCase():x.toLowerCase();$('pw').value=f(v);$('pw2').value=f($('pw2').value);$('pwmany').value=f($('pwmany').value);reset();lockHint()};
+ $('pwpaste').onclick=async()=>{try{const t=(await navigator.clipboard.readText()).replace(/[\r\n]+$/,'');if(!t)throw 0;if($('lm').value!='lock'&&toList(t))return;$('pw').value=t;if($('lm').value=='lock')$('pw2').value=t;reset();lockHint()}catch(e){$('pw').focus();$('pwhint').textContent='Could not read the clipboard. Press and hold in the box and tap Paste.';$('pwhint').className='bad'}};
+ $('pweye').onclick=()=>{const show=$('pw').type=='password';$('pw').type=$('pw2').type=show?'text':'password';$('pwmany').classList.toggle('shown',show);$('pweye').textContent=show?'Hide':'Show'};
  $('pwgen').onclick=()=>{const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',p=[...crypto.getRandomValues(new Uint32Array(14))].map(x=>cs[x%cs.length]).join('');
   $('pw').value=$('pw2').value=p;$('pw').type=$('pw2').type='text';$('pweye').textContent='Hide';reset();lockHint();
   navigator.clipboard?.writeText(p).then(()=>{$('pwhint').textContent='Made and copied. Write it down: BatKit cannot recover it.';$('pwhint').className='ok'},()=>{$('pwhint').textContent='Made. Write it down: BatKit cannot recover it.';$('pwhint').className='ok'})};
@@ -408,7 +415,7 @@ $('print').onclick=async()=>{if(NB)return nat('open',out,'Opening in Preview. Pr
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v108';
+const VERSION='v109';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
