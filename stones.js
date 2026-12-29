@@ -14,7 +14,7 @@ async function ocrEngine(){
 const lockWorker=async fn=>{await ocrEngine();const w=POOL.free.length?POOL.free.pop():await new Promise(ok=>POOL.wait.push(ok));
  try{return await fn(w)}finally{POOL.wait.length?POOL.wait.shift()(w):POOL.free.push(w)}};
 const crop=(src,x,y,w,h,k,flt)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));const g=c.getContext('2d');g.imageSmoothingQuality='high';g.filter=flt||'grayscale(1) contrast(1.2)';g.drawImage(src,x,y,w,h,0,0,c.width,c.height);return c};
-var readArea=(src,x,y,wd,ht,k,psm)=>lockWorker(async w=>{await w.setParameters({tessedit_pageseg_mode:String(psm),preserve_interword_spaces:'1'});return (await w.recognize(crop(src,x,y,wd,ht,k))).data})
+var readArea=(src,x,y,wd,ht,k,psm,wl)=>lockWorker(async w=>{await w.setParameters({tessedit_pageseg_mode:String(psm),preserve_interword_spaces:'1',tessedit_char_whitelist:wl||''});return (await w.recognize(crop(src,x,y,wd,ht,k))).data})
 
 const SHAPES=['Round','Princess','Emerald','Oval','Pear','Marquise','Cushion','Radiant','Heart','Asscher','Cushion Modified','Baguette','Triangle'];
 const CLAR=['FL','IF','VVS1','VVS2','VS1','VS2','SI1','SI2','SI3','I1','I2','I3'];
@@ -174,6 +174,72 @@ function parsePage(t){const r={src:'Product page'};t=t.replace(/_+/g,' ');
  if(r.src!='Supplier page'&&!r.total)need.push('total');
  r.need=need;r.warn=warn;return r}
 // grading report (digital copy or a photo of the paper)
+// a GIA report shown on a screen: the values sit at the right of dotted lines, so every row is found first and then read on its own, close up
+const GIAROWS=[['report',/R[eo]port\s*N|Number\W/i,'0123456789'],['shape',/Shape\s*a|Cutting\s*St/i,''],['meas',/Measure/i,'0123456789.-xX mM'],['carat',/Carat\s*We|Weight/i,'0123456789.caratCARAT '],['colour',/CO[lI1|]O[rR]\s*Gr/i,'DEFGHIJKLMNOPQRSTUVWXYZ'],['clarity',/CLAR\w*\s*Gr|Clarity/i,'FLIVS12'],['cut',/\bCUT\s*Gr/i,'ABCDEFGHIJKLMNOPQRSTUVWXYZ '],['pol',/^\W*P[O0U][A-Z]{1,3}H\b/i,'ABCDEFGHIJKLMNOPQRSTUVWXYZ '],['sym',/^\W*S[YV][A-Z]{2,8}\b/i,'ABCDEFGHIJKLMNOPQRSTUVWXYZ '],['fluo',/^\W*F[IL1|]U|Fluor/i,'ABCDEFGHIJKLMNOPQRSTUVWXYZ '],['insc',/INSC|nscription/i,'0123456789GIA '],['comm',/^\W*COMM/i,'']];
+const GIAKEYS=['Pinpoint','Feather','Cloud','Crystal','Needle','Knot','Chip','Cavity','Twinning Wisp','Indented Natural','Natural','Bearding','Grain Centre','Laser Drill Hole','Internal Graining','Etch Channel','Intergrowth','Manufacturing Remark','Extra Facet','Abrasion'];
+const gradeOf=t=>{t=(t||'').toUpperCase().replace(/[^A-Z ]/g,'').trim();if(!t)return '';if(/^V\w*\s*G|^VERY/.test(t))return 'VG';if(/^EX|^EC|^EE/.test(t)||lev(t,'EXCELLENT')<=3)return 'EX';if(/^GOO|^G$/.test(t))return 'G';if(/^FA/.test(t))return 'F';if(/^PO/.test(t))return 'P';return ''};
+// the clarity grade: this font squeezes the V's, so it is read at several sizes and the reading with the most V's wins
+async function clarityOf(bmp,W,row){if(!row)return '';const votes=[];
+ for(const [x,k] of [[.26,6],[.26,8],[.27,10],[.25,8],[.26,12]]){const t=(await readArea(bmp,W*x,Math.max(0,row.y0-2),W*(.335-x),row.y1-row.y0+4,k,7)).text.toUpperCase().replace(/[^A-Z0-9|\]!]/g,'');
+  const m=t.match(/([VWHYMNU]{1,3}S|VS|F[LI1]?|IF|SI?|I)([12Z|\]!TLI]?)/);if(!m)continue;
+  const head=m[1],dg=/[2Z]/.test(m[2])?'2':m[2]?'1':'',vs=(head.match(/[VWHYMNU]/g)||[]).length;
+  let g='';if(/S$/.test(head)&&vs>=2)g='VVS';else if(/S$/.test(head)&&vs==1)g='VS';else if(/^S/.test(head))g='SI';else if(/^IF/.test(head))g='IF';else if(/^F/.test(head))g='FL';else if(/^I/.test(head)&&dg)g='I';
+  if(g)votes.push({g,dg,vs})}
+ if(!votes.length)return '';
+ const g=votes.sort((a,b)=>(b.vs-a.vs)||0)[0].g;if(g=='IF'||g=='FL')return g;
+ const d=votes.filter(v=>v.dg).map(v=>v.dg),dg=d.length?d.sort((a,b)=>d.filter(x=>x==b).length-d.filter(x=>x==a).length)[0]:'1';
+ return g+dg}
+async function readGia(bmp,W,H,fullText){
+ const R=(x,y,w,h,k,psm,wl)=>readArea(bmp,W*x,H*y,W*w,H*h,k,psm,wl),k0=3.5,y0=.1;
+ const L=await R(0,y0,.34,.72,k0,6),rows={};
+ for(const l of L.lines){const t=l.text.trim();for(const [key,re] of GIAROWS){if(!rows[key]&&re.test(t)){rows[key]={y0:l.bbox.y0/k0+H*y0,y1:l.bbox.y1/k0+H*y0,text:t};break}}}
+ {const grp=[['report','shape','meas'],['carat','colour','clarity','cut'],['pol','sym','fluo','insc']],gaps=[];
+  for(const g of grp){const f=g.filter(k=>rows[k]);for(let i=1;i<f.length;i++)gaps.push((rows[f[i]].y0-rows[f[i-1]].y0)/(g.indexOf(f[i])-g.indexOf(f[i-1])))}
+  const pitch=gaps.sort((a,b)=>a-b)[gaps.length>>1]||H*.026;
+  for(const g of grp){const f=g.find(k=>rows[k]);if(!f)continue;for(const k of g)if(!rows[k]){const o=(g.indexOf(k)-g.indexOf(f))*pitch,h=rows[f].y1-rows[f].y0;rows[k]={y0:rows[f].y0+o,y1:rows[f].y0+o+h,text:''}}}}
+ const val={};
+ for(const [key,,wl] of GIAROWS){const r=rows[key];if(!r||key=='comm')continue;
+  const x=key=='meas'?.20:.22;val[key]=(await readArea(bmp,W*x,Math.max(0,r.y0-2),W*(.335-x),r.y1-r.y0+4,8,7,wl)).text.replace(/\n/g,' ').trim()}
+ const head=(await R(.40,.05,.2,.09,5,6,'0123456789')).text;
+ const r={src:'Certificate',lab:'GIA'};const warn=[];
+ // the report number is printed three times: take the one most reads agree on
+ const tens=t=>(String(t||'').match(/\d{10}/g)||[]).concat((String(t||'').match(/\d{11}/g)||[]).map(x=>x.slice(0,10)));
+ const votes={};for(const c of [...tens(head),...tens(head),...tens(val.report),...tens((val.insc||'').replace(/\s/g,'')),...tens(fullText&&(fullText.match(/GIA\s*(\d{10})/)||[])[1])])votes[c]=(votes[c]||0)+1;
+ const best=Object.entries(votes).sort((a,b)=>b[1]-a[1])[0];if(best)r.report=best[0];if(r.report)r.inscription=r.report;
+ if(val.shape){const sh=val.shape.replace(/[^A-Za-z ]/g,' ').replace(/\s+/g,' ').trim();r.shape=/round/i.test(sh)?'Round Brilliant':titleCase(sh)}
+ else if(/ROUND\s+BRILLIANT/i.test(fullText))r.shape='Round Brilliant';
+ if(val.carat){const m=val.carat.match(/(\d)\.(\d{2,3})/);if(m)r.carat=+(m[1]+'.'+m[2].slice(0,2));r._carats=m?(m[2].length==3?[+(m[1]+'.'+m[2].slice(0,2)),+(m[1]+'.'+m[2][0]+m[2][2]),+(m[1]+'.'+m[2].slice(1))]:[r.carat]):[]}
+ if(val.colour){const c=val.colour.replace(/[^D-Z]/g,'');if(c)r.colour=c[c.length-1]}
+ {const cl=await clarityOf(bmp,W,rows.clarity);if(cl)r.clarity=cl}
+ for(const k of ['cut','pol','sym']){const g=gradeOf(val[k]);if(g)r[k]=g}
+ if(val.fluo){const f=val.fluo.toUpperCase().replace(/[^A-Z ]/g,'').trim();const hit=Object.keys(FL).filter(x=>x.length>1).map(x=>[lev(f,x),x]).sort((a,b)=>a[0]-b[0])[0];if(hit&&hit[0]<=3)r.fluo=FL[hit[1]]}
+ if(val.comm&&rows.comm){const c=rows.comm.text.replace(/^Comments?\W*/i,'').trim();if(c)r.features=c}
+ // measurements: two diameters and the depth; a slip in the depth is caught with the carat weight
+ if(val.meas){const flat=val.meas.replace(/[.\s]/g,''),m=flat.match(/(\d{3})\D?\d?(\d{3})[xX%]\D{0,2}(\d{3,4})/);
+  if(m){const zd=m[3].length==4?m[3][0]+m[3].slice(2):m[3];let d1=+(m[1][0]+'.'+m[1].slice(1)),d2=+(m[2][0]+'.'+m[2].slice(1)),z=+(zd[0]+'.'+zd.slice(1));const d=(d1+d2)/2;
+   // this font often turns a 4 into a 6: try the other readings and keep the one that suits the carat weight and a sensible depth
+   if(r.shape=='Round Brilliant'&&r.carat){const est=v=>.0061*d*d*v,err=v=>Math.abs(est(v)/r.carat-1),ok=v=>v/d>.5&&v/d<.72,str=z.toFixed(2),six=[...str].map((c,i)=>c=='6'?i:-1).filter(i=>i>=0),vs=[];
+    for(let mask=0;mask<1<<six.length;mask++){const ch=[...str];six.forEach((p,j)=>{if(mask>>j&1)ch[p]='4'});vs.push(+ch.join(''))}
+    const good=vs.filter(ok);if(good.length&&(!ok(z)||err(z)>.1)){const c=good.sort((a,b)=>err(a)-err(b))[0];if(err(c)<.08&&c!==z){z=c;warn.push('Thickness was corrected using the carat weight, check it')}}
+    else if(!good.length&&err(z)>.1){const zs=str.split('.')[1],c=[2,3,4,5,6,7,8].map(i=>+(i+'.'+zs)).sort((a,b)=>err(a)-err(b))[0];if(err(c)<.08){z=c;warn.push('Thickness was corrected using the carat weight, check it')}}}
+   r.meas=`${d1.toFixed(2)}x${d2.toFixed(2)}x${z.toFixed(2)}`;r.depth=Math.round(z/d*1000)/10}}
+ // carat: an extra digit read in (1.071 for 1.01) is settled by the size of the stone
+ if(r.meas&&r._carats&&r._carats.length>1&&r.shape=='Round Brilliant'){const p=r.meas.split('x').map(Number),est=.0061*((p[0]+p[1])/2)**2*p[2];r.carat=r._carats.sort((a,b)=>Math.abs(est/a-1)-Math.abs(est/b-1))[0]}
+ delete r._carats;
+ // table: the figure at the top of the diagram
+ {const pr=await R(.44,.19,.2,.19,6,11),tb=(pr.words||[]).filter(w=>/^\d{2}%$/.test(w.text.trim())).map(w=>({v:parseFloat(w.text),x:(w.bbox.x0+w.bbox.x1)/2/6+W*.44,y:w.bbox.y0})).filter(w=>w.v>=50&&w.v<=75&&w.x>W*.48&&w.x<W*.56).sort((a,b)=>a.y-b.y)[0];if(tb)r.table=tb.v}
+ // culet and the key to symbols under the clarity diagram
+ {const cu=await R(.36,.28,.22,.16,5,6);if(/\bn[o0]ne\b/i.test(cu.text))r.culet='None'}
+ {const found=[];for(const k of [5,7,9]){const kk=await R(.36,.68,.22,.16,k,6);let seen=false;
+   for(const ln of kk.text.split('\n')){const t=ln.replace(/[^A-Za-z ]/g,' ').replace(/\s+/g,' ').trim();if(/KEY|SYMB|^TO\b/i.test(t)){seen=true;continue}if(!seen||t.length<4)continue;
+    const h=GIAKEYS.map(g=>[lev(t.toLowerCase(),g.toLowerCase()),g]).sort((a,b)=>a[0]-b[0])[0];if(h&&h[0]<=Math.ceil(t.length*.5)&&!found.includes(h[1]))found.push(h[1])}}
+  if(found.length)r.incl=found.join(', ')}
+ {let dt=long(fullText);const dl=L.lines.find(l=>new RegExp('('+MONTHS.join('|')+')\\s+\\d','i').test(l.text));
+  if(dl){const t2=(await readArea(bmp,W*.04,Math.max(0,dl.bbox.y0/k0+H*y0-2),W*.2,(dl.bbox.y1-dl.bbox.y0)/k0+4,8,7,'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789, ')).text,d2=long(t2);if(d2)dt=d2}
+  if(dt)r.reportDate=dt}
+ r.growth=/LABORATORY[ \t-]*GROWN|SYNTHETIC/i.test(fullText)?'Lab grown':'Natural';
+ const need=[];if(!r.report)need.push('report');if(!r.shape)need.push('shape');if(!r.carat)need.push('carat');if(!/^[D-Z]$/.test(r.colour||''))need.push('colour');if(!r.clarity)need.push('clarity');if(!r.meas)need.push('meas');if(!r.cut)need.push('cut');
+ r.need=need;r.warn=warn;if(window.GIADBG)r._val=val;return r}
 function parseCert(t,words,W,H){const r={src:'Certificate'};t=t.replace(/[|_]+/g,' ');
  const rep=t.match(/Report[ \t]*\w{0,6}[ \t]*:?[ \t]*((?:LG)?\d{7,10})/i)||t.match(/\b(LG\d{8,10}|\d{9,10})\b/);if(rep)r.report=rep[1];
  r.lab=/IGI|INTERNATIONAL\s+GEMOLOGICAL/i.test(t)?'IGI':/GIA|GEMOLOGICAL INSTITUTE OF AMERICA/i.test(t)?'GIA':/HRD/i.test(t)?'HRD':'';
@@ -311,7 +377,7 @@ function detectKind(lines,text){
  if(lines.some(l=>/seller|diamond\s*id|measurements/i.test(l.t)&&/status|shape|clarity|location|diamond/i.test(l.t)))return 'table';
  if(/Cut\W{0,3}\s*\S+?\s*Pol\W{0,3}\s*[A-Za-z-]+?\s*Sym/i.test(text)&&/Stock\s*#/i.test(text))return 'cards';
  if(/Stock\s*#/i.test(text)&&/(Total\s*Price|Product\s*Details|Supplier)/i.test(text))return 'page';
- if(/(GRADING\s+RESULTS|DIAMOND\s+REPORT|Report\s*Number)/i.test(text))return 'cert';
+ if(/(GRADING\s+RESULTS|DIAMOND\s+(GRADING\s+)?REPORT|Report\s*Number|Carat\s*Weight|Clarity\s*Grade|Color\s*Grade|PROPORTIONS|CLARITY\s+CHARACTERISTICS)/i.test(text))return 'cert';
  return TITLE.test(text)?'page':'unknown'}
 // one screenshot in, a list of stones out
 async function readImage(file,log){
@@ -325,9 +391,10 @@ async function readImage(file,log){
  log(kind=='mobile'?'Reading the stone details':kind=='cards'?'Reading the stones in the list':kind=='cert'?'Reading the grading report':kind=='page'?'Reading the product details':'Trying to make sense of it',.5);
  let out;
  if(kind=='cert'){const wide=W/H>1.3,[lx,lw]=wide?[0,.42]:[0,.78],k=Math.min(3.5,1700/(W*lw));
+  if(wide&&/GIA/.test(d1.text)){out=[await readGia(bmp,W,H,d1.text)]}else{
   const [lt,mid]=await Promise.all([readArea(bmp,W*lx,0,W*lw,H,k,6),wide?readArea(bmp,W*.46,H*.32,W*.33,H*.28,4,11):null]);
   const wl=(wide?mid:lt),ws=(wl.words||[]).map(w=>({text:w.text,bbox:{x0:w.bbox.x0,x1:w.bbox.x1,y0:w.bbox.y0,y1:w.bbox.y1}}));
-  out=[parseCert(lt.text+'\n'+d1.text,ws,W,H)]}
+  out=[parseCert(lt.text+'\n'+d1.text,ws,W,H)]}}
  else if(kind=='mobile'){out=[parseMobile(d1.text,lines)];try{await fixMobilePrice(bmp,W,k1,d1,out[0])}catch(e){}}else if(kind=='cards')out=parseCards(lines);else if(kind=='page')out=[parsePage(d1.text)];else out=[];
  log('Checking the numbers',.9);
  return out.length?out:[{error:'Could not tell what this picture shows',need:[],warn:[]}]}
