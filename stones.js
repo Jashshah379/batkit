@@ -262,6 +262,14 @@ function parseCert(t,words,W,H){const r={src:'Certificate'};t=t.replace(/[|_]+/g
  const ft=t.match(/Identification\s+Features[ \t]+([A-Za-z, ]{3,70})/i);if(ft)r.features=titleCase(clean(ft[1]));
  const gd=t.match(/\b(Extremely Thin|Very Thin|Slightly Thin|Thin|Medium|Slightly Thick|Very Thick|Extremely Thick|Thick)\b/);if(gd&&!r.girdle)r.girdle=gd[1];
  if(!r.culet){const cu=t.match(/\b(Pointed|None|Small)\b\s*$/m);}
+ if(/IG[I!1l]\s*(Report|Diamond)|INTERNATIONAL\s+GEMOLOGICAL|ELECTRONIC COPY/i.test(t)){r.lab='IGI';
+  const fx=t.match(/Fluorescence\s+(NONE|FAINT|SLIGHT|MEDIUM|STRONG|VERY\s+\w+)/i);if(fx)r.fluo=fluor(fx[1].replace(/\s+/g,' '));
+  const pcs=[...t.matchAll(/\b(\d{2}(?:\.\d)?)\s*%/g)].map(m=>m[1]);
+  const tb=pcs.find(x=>!x.includes('.')&&+x>=50&&+x<=75);if(tb&&!r.table)r.table=+tb;
+  const cw=pcs.find(x=>!x.includes('.')&&+x>=8&&+x<=22);if(cw&&!r.crown)r.crown=cw+'%';
+  const pv=pcs.find(x=>x.includes('.')&&+x>=38&&+x<=46);if(pv&&!r.pavilion)r.pavilion=pv+'%';
+  const cl=t.match(/\b(Pointed|None|Very Small|Small|Medium|Large)\s*(?:\n|$)/im);if(cl&&!r.culet)r.culet=titleCase(cl[1]);
+  const gd=t.match(/(Extremely Thin|Very Thin|Slightly Thin|Thin|Medium|Slightly Thick|Very Thick|Extremely Thick|Thick)\s+To\s+(Extremely Thin|Very Thin|Slightly Thin|Thin|Medium|Slightly Thick|Very Thick|Extremely Thick|Thick)/i);if(gd)r.girdle=titleCase(gd[1])+' - '+titleCase(gd[2])}
  // the proportions diagram: depth is the figure on the right, table the one on top, crown and pavilion down the left
  const pc=(words||[]).filter(w=>/^\d{1,3}(\.\d)?%$/.test((w.text||'').trim())).map(w=>({v:(x=>x>=100?x/10:x)(parseFloat(w.text)),x:(w.bbox.x0+w.bbox.x1)/2,y:(w.bbox.y0+w.bbox.y1)/2}));
  if(pc.length>=4){const byX=[...pc].sort((a,b)=>b.x-a.x),dp=byX[0],rest=byX.slice(1).sort((a,b)=>a.y-b.y);
@@ -299,13 +307,17 @@ const STONE_COLS=[{h:'#',k:'n',w:5},{h:'Diamond ID',k:'id',w:13},{h:'Stock #',k:
 const NEEDS={id:'ID',stock:'Stock #',carat:'Carat',colour:'Colour',clarity:'Clarity',total:'Total',meas:'Measurements',depth:'Depth',report:'Report no',shape:'Shape'};
 const SKIP=new Set(['need','warn','src','file','error']);
 // one stone often appears in several screenshots (list, page, supplier, certificate): they share a stock or report number, so they are joined into one row
+const CERT_FIRST=new Set(['clarity','colour','carat','cut','pol','sym','fluo','shape','report','lab','reportDate','incl','growth']),LIST_FIRST=new Set(['meas','depth','table','crown','pavilion','girdle','culet']);
 function mergeRecs(list){const groups=[],norm=s=>(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
  for(const {r,file} of list){const k=[norm(r.stock),r.report||'',r.id||''];
   const g=groups.find(g=>(k[0]&&g.k0.has(k[0]))||(k[1]&&g.k1.has(k[1]))||(k[2]&&g.k2.has(k[2])));
   if(!g){groups.push({rec:{...r},k0:new Set(k[0]?[k[0]]:[]),k1:new Set(k[1]?[k[1]]:[]),k2:new Set(k[2]?[k[2]]:[]),need:new Set(r.need||[]),warn:new Set(r.warn||[]),src:new Set(r.src?[r.src]:[]),files:new Set([file]),err:r.error||''});continue}
-  for(const [a,v] of Object.entries(r))if(!SKIP.has(a)&&(g.rec[a]===undefined||g.rec[a]===''||g.rec[a]===null))g.rec[a]=v;
+  for(const [a,v] of Object.entries(r)){if(SKIP.has(a))continue;const empty=g.rec[a]===undefined||g.rec[a]===''||g.rec[a]===null,has=v!==undefined&&v!==''&&v!==null;
+   // the typed listing is better for sizes, the grading report for grades
+   if(empty||(has&&((CERT_FIRST.has(a)&&r.src=='Certificate')||(LIST_FIRST.has(a)&&r.src=='Listing page'))))g.rec[a]=v}
   if(k[0])g.k0.add(k[0]);if(k[1])g.k1.add(k[1]);if(k[2])g.k2.add(k[2]);(r.need||[]).forEach(x=>g.need.add(x));(r.warn||[]).forEach(x=>g.warn.add(x));if(r.src)g.src.add(r.src);g.files.add(file)}
  return groups.map((g,i)=>{const r=g.rec;if(r.rap==null&&r.ppc&&typeof r.disc=='number'&&r.disc>-99){const raw=r.ppc/(1+r.disc/100);r.rap=Math.round(raw/100)*100;if(r.carat)r.rapTotal=Math.round(r.rap*r.carat*100)/100}if(r.total&&r.carat&&!r.ppc)r.ppc=Math.round(r.total/r.carat*100)/100;
+  if(g.src.has('Listing page')&&r.meas)for(const w of [...g.warn])if(/Thickness|Depth was worked/.test(w))g.warn.delete(w);
   const miss=[...g.need].filter(k=>r[k]===undefined||r[k]===''||r[k]===null).map(k=>NEEDS[k]||k);
   return {...r,n:i+1,file:[...g.files].join(', '),source:[...g.src].join(' + '),check:[g.err,...miss,...g.warn].filter(Boolean).join(', ')}})}
 async function loadBmp(file){const b=await createImageBitmap(file),m=Math.max(b.width,b.height);if(m<=3200)return b;
@@ -376,19 +388,65 @@ async function fixMobilePrice(bmp,W,k1,d1,r){
  if(r.total&&r.carat&&r.ppc&&Math.abs(r.total-r.ppc*r.carat)>Math.max(1.5,r.total*.015)&&!warn.includes('Price per ct does not match total'))warn.push('Price per ct does not match total');
  r.need=(r.need||[]).filter(x=>x!='total'||!r.total)}
 function detectKind(lines,text){
+ if(/Depth/i.test(text)&&/Table/i.test(text)&&/Measurements/i.test(text)&&/(Availability|Seller\s*Details|Last\s*Update|Ke[yv]\s*to\s*symbols|Inscription)/i.test(text))return 'rapweb';
  if(/Lot\s*#/i.test(text)&&/(RAP\s*%|\$\s*\/\s*CT)/i.test(text)&&/Stock\s*#/i.test(text))return 'mobile';
  if(lines.some(l=>/seller|diamond\s*id|measurements/i.test(l.t)&&/status|shape|clarity|location|diamond/i.test(l.t)))return 'table';
  if(/Cut\W{0,3}\s*\S+?\s*Pol\W{0,3}\s*[A-Za-z-]+?\s*Sym/i.test(text)&&/Stock\s*#/i.test(text))return 'cards';
  if(/Stock\s*#/i.test(text)&&/(Total\s*Price|Product\s*Details|Supplier)/i.test(text))return 'page';
  if(/(GRADING\s+RESULTS|DIAMOND\s+(GRADING\s+)?REPORT|Report\s*Number|Carat\s*Weight|Clarity\s*Grade|Color\s*Grade|PROPORTIONS|CLARITY\s+CHARACTERISTICS)/i.test(text))return 'cert';
  return TITLE.test(text)?'page':'unknown'}
+
+// a diamond listing opened in a browser (grading summary, details, price and seller side by side)
+function parseRapweb(t){const r={src:'Listing page'},w=[];t=t.replace(/[|_]+/g,' ');
+ const g=re=>{const m=t.match(re);return m?clean(m[1]):''};
+ const tm=t.match(/\b(GIA|IGI|HRD|GCAL|SGL)\b[\s,.]+([A-Za-z][A-Za-z ]{2,24}?)[\s,.]+(\d[.,]?\d{1,2})\s*c[tl]\W+([D-Z])\W+([A-Z0-9]{2,5})\W+(EX|VG|G|F|P|-)\W+(EX|VG|G|F|P|-)\W+(EX|VG|G|F|P|-)\W+(None|Faint|Medium|Strong|Slight|Very\s+\w+|-)?/i);
+ if(tm){r.lab=tm[1].toUpperCase();r.shape=fixShape(tm[2].trim());r.carat=fixCarat(tm[3]);r.colour=tm[4].toUpperCase();const c=fixClarity(tm[5]);r.clarity=CLAR.includes(c)?c:'';r.cut=fixGrade(tm[6]);r.pol=fixGrade(tm[7]);r.sym=fixGrade(tm[8]);if(tm[9])r.fluo=fluor(tm[9].replace(/\s+/g,' '))}
+ const rep=t.match(/\b(GIA|IGI|HRD)\s*(\d{9,10})\b/);if(rep){r.report=rep[2];r.lab=r.lab||rep[1]}
+ const topRow=(t.split('\n').find(l=>/\b\d{8,10}\b/.test(l)&&/\b(Round|Oval|Pear|Cushion|Emerald|Princess|Radiant|Marquise|Heart|Asscher)/i.test(l))||'');
+ {const cs=[];if(tm)cs.push(tm[5]);const m2=topRow.match(/\b\d\.\d{2}\s+[D-Z]\s+(\S+)/);if(m2)cs.push(m2[1]);const f=cs.map(fixClarity).filter(c=>CLAR.includes(c));if(f.length){const vv=f.find(c=>/^VVS/.test(c)),o=f.find(c=>/^VS/.test(c));r.clarity=vv&&o&&vv.slice(-1)==o.slice(-1)?vv:f[0]}}
+ const dec=v=>{v=String(v);return !v.includes('.')&&v.length==3?+(v.slice(0,2)+'.'+v[2]):+v};
+ const dp=g(/Depth\s*%?\s*(\d{2,3}(?:\.\d)?)\s*%/i),tb=g(/Table\s*%?\s*(\d{2,3}(?:\.\d)?)\s*%/i);if(dp)r.depth=dec(dp);if(tb)r.table=dec(tb);
+ const ms=g(/Measurements\s*([\d.]{3,5}\s*-?\s*[\d.]{0,5}\s*[xX]\s*[\d.]{3,5})/i);
+ if(ms){const m=fixMeas(ms).match(/^(\d{1,2}\.\d\d)(?:-(\d{1,2}\.\d\d))?x(\d{1,2}\.\d\d)$/);if(m)r.meas=m[2]?`${m[1]}x${m[2]}x${m[3]}`:`${m[1]}x${m[3]}`}
+ if(r.meas){const p=r.meas.split('x').map(Number);if(p.length==3){const d=Math.round(p[2]/((p[0]+p[1])/2)*1000)/10;if(!r.depth)r.depth=d;else if(Math.abs(r.depth-d)>.35){r.depth=d;w.push('Depth was worked out from the measurements, check it')}}}
+ const gd=g(/Girdle\s+([A-Za-z-]+[^\n]*?(?:Faceted|Polished|Rough|Bruted))/i);if(gd)r.girdle=gd;
+ const cu=g(/Culet\s+(None|Pointed|Small|Medium|Large|Very Small|Slightly Large)\b/i);if(cu)r.culet=titleCase(cu);
+ const pa=(lab)=>{const m=t.match(new RegExp(lab+'\\s+(\\d{2,3}(?:\\.\\d)?)\\s*%?\\s*[,.]\\s*(\\d{2}(?:\\.\\d)?)'));return m?`${dec(m[1])}%, ${m[2]}°`:''};
+ const cr=pa('Crown'),pv=pa('Pavilion');if(cr)r.crown=cr;if(pv)r.pavilion=pv;
+ const ky=g(/Ke[yv]\s*to\s*symbols\s+([A-Za-z][A-Za-z,. ]{2,60}?)(?=\s{2,}|\n|Report Shape|$)/i);if(ky)r.incl=ky.replace(/\./g,',').replace(/\s*,\s*/g,', ').replace(/,\s*$/,'');
+ const sh=g(/Report\s+Shape\s+([A-Za-z ]{4,30})/i);if(sh&&/brilliant|cut|modified/i.test(sh)&&!/round/i.test(r.shape||''))r.shape=sh.trim();
+ const rc=g(/Report\s+Comment\s+([^\n]{2,80}?)(?=\s{3,}|\n|$)/i);if(rc&&rc!='-')r.features=rc;
+ const dmy=(m)=>+m[1]>12?`${m[1]}-${m[2]}-${m[3]}`:`${m[2]}-${m[1]}-${m[3]}`;
+ const rd=t.match(/Report\s+Date\s+(\d{2})-(\d{2})-(\d{4})/i);if(rd)r.reportDate=dmy(rd);
+ const lu=t.match(/Last\s+Update:?\s*(\d{2})-(\d{2})-(\d{4})/i);if(lu)r.updated=dmy(lu);
+ // the big row on top is read most cleanly: the lot number is taken from there
+ const top=topRow;
+ const tl=top.match(/\b(1\d{8})\b/),pl=g(/Diamond\s+Lot\s*#?\s*(\d{7,10})/i);const lot=tl?tl[1]:pl;if(lot)r.id=lot;
+ const sk=g(/Stock\s*#?\s*([A-Za-z0-9][A-Za-z0-9._\/-]{2,24})/i);if(sk&&/\d/.test(sk))r.stock=sk;
+ if(!r.stock){const nums=(topRow.match(/\b\d{7,10}\b/g)||[]).filter(x=>x!=r.report&&x!=r.id&&x!=lot);if(nums.length)r.stock=nums[0]}
+ const loc=g(/Location\s+([A-Z][A-Za-z ,]{2,30}?)(?=\s{2,}|\n|$)/);if(loc)r.location=loc;
+ const st=g(/Status\s+([A-Za-z]+(?: [A-Za-z]+)?)(?=\s{2,}|\n|$)/);if(/available|sold|hold|memo/i.test(st))r.status=st;
+ const ey=g(/Eye\s+Clean:?\s*(Yes|No|-|Borderline)/i);if(ey&&ey!='-')r.eye=ey;
+ const fe=[];if(/No\s+BGM/i.test(t))fe.push('No BGM');const sd=g(/Shade:\s*(\w+)/i),mk=g(/Milky:\s*(\w+)/i);if(sd&&!/none/i.test(sd))fe.push('Shade: '+sd);if(mk&&!/none/i.test(mk))fe.push('Milky: '+mk);
+ if(fe.length)r.features=fe.join(', ')+(r.features?'; '+r.features:'');
+ const mn=x=>{x=String(x).replace(/\$/g,'').trim();return /^\d\.\d{3}$/.test(x)?+x.replace('.',''):money(x)};
+ const pr=t.match(/Rapaport\s+\$?\s*([\d.,]+)\s+[-−–~]?\s*(\d{1,3}(?:\.\d+)?)\s*%\s+\$?\s*([\d.,]+)/i);
+ if(pr){r.ppc=mn(pr[1]);r.disc=-Math.abs(parseFloat(pr[2]));r.total=mn(pr[3]);
+  if(r.carat&&r.ppc){const tt=Math.round(r.ppc*r.carat);if(!r.total||Math.abs(r.total-tt)/tt>.02)r.total=tt}}
+ const ss=t.split(/Seller\s+Details/i)[1]||'';
+ const ph=ss.match(/\+\s?\d[\d ]{8,14}\d/);if(ph)r.phone=ph[0].replace(/\s/g,'');
+ for(const ln of ss.split('\n')){const seg=ln.split(/\s{2,}/).map(x=>x.trim()).filter(Boolean).find(x=>/(Limited|Ltd\.?|LLC|Inc\.?|Jewel\w*|Gems?\b|Diamonds?|Exports?|\bCo\b)/i.test(x)&&/^[A-Z]/.test(x)&&x.length>6);if(seg){r.seller=seg.replace(/\bCo,\s*Ltd/i,'Co. Ltd').replace(/[,;.\s]+$/,m=>/\.$/.test(m.trim())&&/Ltd|Inc|Co/.test(seg)?'.':'');break}}
+ if(!r.seller){const m=t.match(/^\s*\S{0,3}\s+([A-Z][A-Z0-9&.' -]{3,30})\s/m);if(m)r.seller=titleCase(m[1].trim())}
+ r.growth=/LAB[ -]?GROWN|SYNTHETIC|\bCVD\b|HPHT/i.test(t)?'Lab grown':'Natural';
+ const need=[];for(const k of ['id','carat','colour','clarity','total','meas','depth','report'])if(!r[k])need.push(k);
+ r.need=need;r.warn=w;return r}
 // one screenshot in, a list of stones out
 async function readImage(file,log){
  log('Opening the picture',.03);const bmp=await loadBmp(file),W=bmp.width,H=bmp.height;
- const k1=Math.min(3,Math.max(1.2,(W<900?1500:2400)/W));
+ const k1=W/H>2.5?Math.min(3,Math.max(2,3400/W)):Math.min(3,Math.max(1.2,(W<900?1500:2400)/W));
  log('Looking at the whole picture',.1);
  // grading reports are recognised from a quick small look, so the slow full-size pass is skipped for them
- if(W/H>1.3&&W>=700){const kq=Math.min(2,Math.max(.8,1400/W)),q=await readArea(bmp,0,0,W,H,kq,6);
+ if(W/H>1.3&&W/H<1.9&&W>=700){const kq=Math.min(2,Math.max(.8,1400/W)),q=await readArea(bmp,0,0,W,H,kq,6);
   if(/GIA/.test(q.text)&&/DIAMOND\s*(GRADING\s*)?REPORT|CARAT\s*WEIGHT|FACSIMILE|GRADING\s*RESULTS/i.test(q.text)){log('Reading the grading report',.5);const g=await readGia(bmp,W,H,q.text);log('Checking the numbers',.9);return [g]}}
  const d1=await readArea(bmp,0,0,W,H,k1,6),lines=d1.lines.map(l=>({t:l.text,y0:l.bbox.y0/k1,y1:l.bbox.y1/k1,x0:l.bbox.x0/k1}));
  const words=(d1.words||d1.lines.flatMap(l=>l.words||[])).map(w=>({text:w.text,bbox:{x0:w.bbox.x0/k1,x1:w.bbox.x1/k1,y0:w.bbox.y0/k1,y1:w.bbox.y1/k1}}));
@@ -401,7 +459,7 @@ async function readImage(file,log){
   const [lt,mid]=await Promise.all([readArea(bmp,W*lx,0,W*lw,H,k,6),wide?readArea(bmp,W*.46,H*.32,W*.33,H*.28,4,11):null]);
   const wl=(wide?mid:lt),ws=(wl.words||[]).map(w=>({text:w.text,bbox:{x0:w.bbox.x0,x1:w.bbox.x1,y0:w.bbox.y0,y1:w.bbox.y1}}));
   out=[parseCert(lt.text+'\n'+d1.text,ws,W,H)]}}
- else if(kind=='mobile'){out=[parseMobile(d1.text,lines)];try{await fixMobilePrice(bmp,W,k1,d1,out[0])}catch(e){}}else if(kind=='cards')out=parseCards(lines);else if(kind=='page')out=[parsePage(d1.text)];else out=[];
+ else if(kind=='rapweb')out=[parseRapweb(d1.text)];else if(kind=='mobile'){out=[parseMobile(d1.text,lines)];try{await fixMobilePrice(bmp,W,k1,d1,out[0])}catch(e){}}else if(kind=='cards')out=parseCards(lines);else if(kind=='page')out=[parsePage(d1.text)];else out=[];
  log('Checking the numbers',.9);
  return out.length?out:[{error:'Could not tell what this picture shows',need:[],warn:[]}]}
 /* ---- progress bar, keep-awake and resume ---- */
