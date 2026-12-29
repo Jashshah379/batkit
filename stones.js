@@ -303,7 +303,7 @@ function xlsx(cols,rows,sheetName){
   ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+(sheetName||'Stones')+'" sheetId="1" r:id="rId1"/></sheets></workbook>'],
   ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
   ['xl/styles.xml',styles],['xl/worksheets/sheet1.xml',sheet]])}
-const STONE_COLS=[{h:'#',k:'n',w:5},{h:'Diamond ID',k:'id',w:13},{h:'Stock #',k:'stock',w:16},{h:'Seller / supplier',k:'seller',w:20},{h:'Shape',k:'shape',w:12},{h:'Carat',k:'carat',w:8,n:1},{h:'Colour',k:'colour',w:8},{h:'Clarity',k:'clarity',w:8},{h:'Cut',k:'cut',w:6},{h:'Polish',k:'pol',w:7},{h:'Symmetry',k:'sym',w:9},{h:'Fluor.',k:'fluo',w:7},{h:'Lab',k:'lab',w:6},{h:'Report no',k:'report',w:13},{h:'Growth',k:'growth',w:14},{h:'Measurements',k:'meas',w:17},{h:'Depth %',k:'depth',w:9,n:1},{h:'Table %',k:'table',w:9,n:1},{h:'Crown',k:'crown',w:12},{h:'Pavilion',k:'pavilion',w:14},{h:'Girdle',k:'girdle',w:22},{h:'Culet',k:'culet',w:8},{h:'Ratio',k:'ratio',w:7,n:1},{h:'Eye clean',k:'eye',w:10},{h:'Features',k:'features',w:24},{h:'Inclusions',k:'incl',w:18},{h:'Rap $/ct',k:'rap',w:10,n:1},{h:'Rap total $',k:'rapTotal',w:12,n:1},{h:'Disc % to Rap',k:'disc',w:13,n:1},{h:'$ per ct',k:'ppc',w:11,n:1},{h:'Total $',k:'total',w:11,n:1},{h:'Location',k:'location',w:18},{h:'Address',k:'address',w:36},{h:'Phone',k:'phone',w:16},{h:'Report date',k:'reportDate',w:12},{h:'Last update',k:'updated',w:12},{h:'Status',k:'status',w:22},{h:'Seen on',k:'source',w:22},{h:'Screenshot',k:'file',w:26},{h:'Check',k:'check',w:30}];
+const STONE_COLS=[{h:'#',k:'n',w:5},{h:'Diamond ID',k:'id',w:13},{h:'Stock #',k:'stock',w:16},{h:'Seller / supplier',k:'seller',w:20},{h:'Shape',k:'shape',w:12},{h:'Carat',k:'carat',w:8,n:1},{h:'Colour',k:'colour',w:8},{h:'Clarity',k:'clarity',w:8},{h:'Cut',k:'cut',w:6},{h:'Polish',k:'pol',w:7},{h:'Symmetry',k:'sym',w:9},{h:'Fluor.',k:'fluo',w:7},{h:'Lab',k:'lab',w:6},{h:'Report no',k:'report',w:13},{h:'Growth',k:'growth',w:14},{h:'Measurements',k:'meas',w:17},{h:'Depth %',k:'depth',w:9,n:1},{h:'Table %',k:'table',w:9,n:1},{h:'Crown',k:'crown',w:12},{h:'Pavilion',k:'pavilion',w:14},{h:'Girdle',k:'girdle',w:22},{h:'Culet',k:'culet',w:8},{h:'Ratio',k:'ratio',w:7,n:1},{h:'Eye clean',k:'eye',w:10},{h:'Features',k:'features',w:24},{h:'Inclusions',k:'incl',w:18},{h:'Rap $/ct',k:'rap',w:10,n:1},{h:'Rap total $',k:'rapTotal',w:12,n:1},{h:'Disc % to Rap',k:'disc',w:13,n:1},{h:'$ per ct',k:'ppc',w:11,n:1},{h:'Total $',k:'total',w:11,n:1},{h:'Location',k:'location',w:18},{h:'Address',k:'address',w:36},{h:'Phone',k:'phone',w:16},{h:'Report date',k:'reportDate',w:12},{h:'Last update',k:'updated',w:12},{h:'Status',k:'status',w:22},{h:'Seen on',k:'source',w:22},{h:'Screenshot',k:'file',w:26},{h:'Duplicates',k:'dup',w:30},{h:'Check',k:'check',w:30}];
 const NEEDS={id:'ID',stock:'Stock #',carat:'Carat',colour:'Colour',clarity:'Clarity',total:'Total',meas:'Measurements',depth:'Depth',report:'Report no',shape:'Shape'};
 const SKIP=new Set(['need','warn','src','file','error']);
 // one stone often appears in several screenshots (list, page, supplier, certificate): they share a stock or report number, so they are joined into one row
@@ -312,6 +312,9 @@ function mergeRecs(list){const groups=[],norm=s=>(s||'').toUpperCase().replace(/
  for(const {r,file} of list){const k=[norm(r.stock),r.report||'',r.id||''];
   const g=groups.find(g=>(k[0]&&g.k0.has(k[0]))||(k[1]&&g.k1.has(k[1]))||(k[2]&&g.k2.has(k[2])));
   if(!g){groups.push({rec:{...r},k0:new Set(k[0]?[k[0]]:[]),k1:new Set(k[1]?[k[1]]:[]),k2:new Set(k[2]?[k[2]]:[]),need:new Set(r.need||[]),warn:new Set(r.warn||[]),src:new Set(r.src?[r.src]:[]),files:new Set([file]),err:r.error||''});continue}
+  if(r.src&&g.src.has(r.src)&&g.files.size){g.dups=(g.dups||0)+1;g.dupNames=[...(g.dupNames||[]),file];
+   // the second read of the same kind of picture must agree with the first
+   for(const a of ['carat','colour','clarity','cut','pol','sym','meas','depth','table'])if(r[a]!==undefined&&r[a]!==''&&g.rec[a]!==undefined&&g.rec[a]!==''&&r[a]!==g.rec[a])g.warn.add(`Two pictures of this stone disagree on ${NEEDS[a]||a}: ${g.rec[a]} / ${r[a]}`)}
   for(const [a,v] of Object.entries(r)){if(SKIP.has(a))continue;const empty=g.rec[a]===undefined||g.rec[a]===''||g.rec[a]===null,has=v!==undefined&&v!==''&&v!==null;
    // the typed listing is better for sizes, the grading report for grades
    if(empty||(has&&((CERT_FIRST.has(a)&&r.src=='Certificate')||(LIST_FIRST.has(a)&&r.src=='Listing page'))))g.rec[a]=v}
@@ -319,7 +322,7 @@ function mergeRecs(list){const groups=[],norm=s=>(s||'').toUpperCase().replace(/
  return groups.map((g,i)=>{const r=g.rec;if(r.rap==null&&r.ppc&&typeof r.disc=='number'&&r.disc>-99){const raw=r.ppc/(1+r.disc/100);r.rap=Math.round(raw/100)*100;if(r.carat)r.rapTotal=Math.round(r.rap*r.carat*100)/100}if(r.total&&r.carat&&!r.ppc)r.ppc=Math.round(r.total/r.carat*100)/100;
   if(g.src.has('Listing page')&&r.meas)for(const w of [...g.warn])if(/Thickness|Depth was worked/.test(w))g.warn.delete(w);
   const miss=[...g.need].filter(k=>r[k]===undefined||r[k]===''||r[k]===null).map(k=>NEEDS[k]||k);
-  return {...r,n:i+1,file:[...g.files].join(', '),source:[...g.src].join(' + '),check:[g.err,...miss,...g.warn].filter(Boolean).join(', ')}})}
+  return {...r,dups:g.dups||0,dup:g.dups?'Same stone in '+(g.dups+1)+' pictures of the same kind, only one counted: '+g.dupNames.join(', '):'',n:i+1,file:[...g.files].join(', '),source:[...g.src].join(' + '),check:[g.err,...miss,...g.warn].filter(Boolean).join(', ')}})}
 async function loadBmp(file){const b=await createImageBitmap(file),m=Math.max(b.width,b.height);if(m<=3200)return b;
  const s=3200/m,c=document.createElement('canvas');c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close&&b.close();return c}
 // phone "Diamond Details" page: supplier, picture or diagram, "Round, 0.30 ct, H, VS1", grades, Lot#, Stock#, RAP% / $/CT / $ Total
@@ -486,13 +489,19 @@ async function stonesRun(){const fs=[...files],n=fs.length,ui=progressUI(n);$('r
  const sleep=keepAwake();try{if(typeof Notification!='undefined'&&Notification.permission=='default'&&!localStorage.stAsked){localStorage.stAsked=1;Notification.requestPermission()}}catch(e){}
  const sig=fs.map(f=>f.name+':'+f.size).join('|'),saved=await idbGet('res'),res=saved&&saved.sig===sig?saved.res:{};
  await idbSet('files',{sig,files:fs});
- try{const todo=[];for(let i=0;i<n;i++){if(res[i])ui.done(i,res[i],true);else todo.push(i)}
+ try{const todo=[],first=new Map(),dupOf={};
+  // the same picture added twice (even under another name) is read once
+  for(let i=0;i<n;i++){let h='';try{h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await fs[i].arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){h=fs[i].size+':'+fs[i].name}
+   if(first.has(h))dupOf[i]=first.get(h);else first.set(h,i)}
+  for(let i=0;i<n;i++){if(dupOf[i]!==undefined){res[i]=[];ui.done(i,[],true)}else if(res[i])ui.done(i,res[i],true);else todo.push(i)}
   let nx=0;const lane=async()=>{while(nx<todo.length){const i=todo[nx++];let recs;try{recs=await readImage(fs[i],(t,f)=>ui.set(i,t,f))}catch(e){recs=[{error:'Could not read: '+(e.message||e),need:[],warn:[]}]}
    res[i]=recs;ui.done(i,recs);await idbSet('res',{sig,res})}};
   await Promise.all(Array.from({length:Math.max(1,Math.min(poolSize(),todo.length))},lane));
   const list=[];for(let i=0;i<n;i++)for(const r of res[i])list.push({r,file:fs[i].name});
-  const rows=mergeRecs(list);if(!rows.length)throw Error('Nothing could be read');
-  const chk=rows.filter(r=>r.check).length;ui.finish(`Done · ${rows.length} stone${rows.length==1?'':'s'}${chk?' · '+chk+' to check':''}`);
+  const dupFiles=Object.keys(dupOf).map(i=>fs[i].name+' = '+fs[dupOf[i]].name);
+  const rows=mergeRecs(list);
+  for(const r of rows)for(const d of dupFiles){const [a,b]=d.split(' = ');if(r.file.split(', ').includes(b))r.dup=(r.dup?r.dup+'; ':'')+'Same picture added twice: '+a}if(!rows.length)throw Error('Nothing could be read');
+  const chk=rows.filter(r=>r.check).length;const dn=rows.reduce((a,r)=>a+(r.dups||0),0)+dupFiles.length;ui.finish(`Done · ${rows.length} stone${rows.length==1?'':'s'}${dn?' · '+dn+' duplicate'+(dn==1?'':'s')+' ignored':''}${chk?' · '+chk+' to check':''}`);
   await idbDel('res');await idbDel('files');
   try{if(document.hidden&&typeof Notification!='undefined'&&Notification.permission=='granted')new Notification('Diamond details ready',{body:`${rows.length} stones read. Open BatKit to save the Excel.`})}catch(e){}
   return [named(xlsx(STONE_COLS,rows),'diamond-details_'+today('-')+'.xlsx')]}
