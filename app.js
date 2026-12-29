@@ -45,7 +45,7 @@ function ranges(text,total){if(!text.trim())return [...Array(total).keys()].map(
 const img='image/*',pdf='application/pdf';
 const tools={
  'Compress':{accept:pdf+',image/*',preview:compressShow,opts:q+'<div id="cimg">'+size+'<label>Target size<select id="t"><option value="200" selected>Under 200 KB</option><option value="500">Under 500 KB</option><option value="100">Under 100 KB</option><option value="0">No target</option></select></label></div><p id="cnote"></p>',run:()=>seq(f=>isPdf(f)?compressPdf(f):compressImage(f))},
- 'Convert':{accept:pdf+',image/*',opts:fmt+'<p>Photos change format. Each PDF page becomes a picture.</p>',run:async()=>{const t=$('f').value,ext=t=='jpeg'?'jpg':t;
+ 'Convert':{accept:pdf+',image/*',opts:fmt.replace('<option value="webp">WebP</option>','<option value="webp">WebP</option><option value="xlsx">Excel (.xlsx)</option>')+'<p id="cvnote">Photos change format. Each PDF page becomes a picture.</p>',init:()=>{const say=()=>{$('cvnote').textContent=$('f').value=='xlsx'?'Reads the text and tables from pictures and PDFs into one Excel sheet. Check the numbers after, as photos can be misread. For diamond reports use Diamond details to Excel.':'Photos change format. Each PDF page becomes a picture.';$('run').textContent=$('f').value=='xlsx'?'Make Excel':'Start'};$('f').onchange=()=>{say();reset()};say()},run:async()=>{const t=$('f').value,ext=t=='jpeg'?'jpg':t;if(t=='xlsx')return excelRun();
    const res=await seq(async f=>{if(!isPdf(f))return [named((await image(f,'image/'+t,.92,0)).blob,base(f)+'.'+ext)];
     const pages=[];await render(f,2,'image/'+t,.9,(b,n)=>pages.push(named(b,`${base(f)}-${n}.${ext}`)));return pages});
    return res.flat()}},
@@ -415,7 +415,7 @@ $('print').onclick=async()=>{if(NB)return nat('open',out,'Opening in Preview. Pr
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v110';
+const VERSION='v111';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}

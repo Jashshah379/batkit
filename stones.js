@@ -1,7 +1,7 @@
 /* Diamond screenshots to Excel. Reading runs on the device with files the app has saved, so it works offline. */
 const SN={};
 const POOL={ws:[],free:[],wait:[],ready:null};
-const poolSize=()=>/iPhone|iPad|Android/.test(navigator.userAgent)?2:Math.min(3,Math.max(1,(navigator.hardwareConcurrency||4)>>1));
+const poolSize=()=>/iPhone|iPad|Android/.test(navigator.userAgent)?((navigator.hardwareConcurrency||4)>=6?3:2):Math.min(3,Math.max(1,(navigator.hardwareConcurrency||4)>>1));
 async function ocrEngine(){
  if(POOL.ready)return POOL.ready;
  POOL.ready=(async()=>{
@@ -180,7 +180,8 @@ const GIAKEYS=['Pinpoint','Feather','Cloud','Crystal','Needle','Knot','Chip','Ca
 const gradeOf=t=>{t=(t||'').toUpperCase().replace(/[^A-Z ]/g,'').trim();if(!t)return '';if(/^V\w*\s*G|^VERY/.test(t))return 'VG';if(/^EX|^EC|^EE/.test(t)||lev(t,'EXCELLENT')<=3)return 'EX';if(/^GOO|^G$/.test(t))return 'G';if(/^FA/.test(t))return 'F';if(/^PO/.test(t))return 'P';return ''};
 // the clarity grade: this font squeezes the V's, so it is read at several sizes and the reading with the most V's wins
 async function clarityOf(bmp,W,row){if(!row)return '';const votes=[];
- for(const [x,k] of [[.26,6],[.26,8],[.27,10],[.25,8],[.26,12]]){const t=(await readArea(bmp,W*x,Math.max(0,row.y0-2),W*(.335-x),row.y1-row.y0+4,k,7)).text.toUpperCase().replace(/[^A-Z0-9|\]!]/g,'');
+ const reads=await Promise.all([[.26,6],[.26,8],[.27,10],[.25,8],[.26,12]].map(([x,k])=>readArea(bmp,W*x,Math.max(0,row.y0-2),W*(.335-x),row.y1-row.y0+4,k,7)));
+ for(const rd of reads){const t=rd.text.toUpperCase().replace(/[^A-Z0-9|\]!]/g,'');
   const m=t.match(/([VWHYMNU]{1,3}S|VS|F[LI1]?|IF|SI?|I)([12Z|\]!TLI]?)/);if(!m)continue;
   const head=m[1],dg=/[2Z]/.test(m[2])?'2':m[2]?'1':'',vs=(head.match(/[VWHYMNU]/g)||[]).length;
   let g='';if(/S$/.test(head)&&vs>=2)g='VVS';else if(/S$/.test(head)&&vs==1)g='VS';else if(/^S/.test(head))g='SI';else if(/^IF/.test(head))g='IF';else if(/^F/.test(head))g='FL';else if(/^I/.test(head)&&dg)g='I';
@@ -198,9 +199,11 @@ async function readGia(bmp,W,H,fullText){
   const pitch=gaps.sort((a,b)=>a-b)[gaps.length>>1]||H*.026;
   for(const g of grp){const f=g.find(k=>rows[k]);if(!f)continue;for(const k of g)if(!rows[k]){const o=(g.indexOf(k)-g.indexOf(f))*pitch,h=rows[f].y1-rows[f].y0;rows[k]={y0:rows[f].y0+o,y1:rows[f].y0+o+h,text:''}}}}
  const val={};
- for(const [key,,wl] of GIAROWS){const r=rows[key];if(!r||key=='comm')continue;
-  const x=key=='meas'?.20:.22;val[key]=(await readArea(bmp,W*x,Math.max(0,r.y0-2),W*(.335-x),r.y1-r.y0+4,8,7,wl)).text.replace(/\n/g,' ').trim()}
- const head=(await R(.40,.05,.2,.09,5,6,'0123456789')).text;
+ // every independent read is started at once, so the reading engines share them
+ const jobs=GIAROWS.filter(([key])=>rows[key]&&key!='comm').map(async([key,,wl])=>{const r=rows[key],x=key=='meas'?.20:.22;val[key]=(await readArea(bmp,W*x,Math.max(0,r.y0-2),W*(.335-x),r.y1-r.y0+4,8,7,wl)).text.replace(/\n/g,' ').trim()});
+ const pJob=R(.40,.05,.2,.09,5,6,'0123456789'),clJob=clarityOf(bmp,W,rows.clarity),tbJob=R(.44,.19,.2,.19,6,11),cuJob=R(.36,.28,.22,.16,5,6),kJob=Promise.all([5,7,9].map(k=>R(.36,.68,.22,.16,k,6)));
+ await Promise.all(jobs);
+ const head=(await pJob).text;
  const r={src:'Certificate',lab:'GIA'};const warn=[];
  // the report number is printed three times: take the one most reads agree on
  const tens=t=>(String(t||'').match(/\d{10}/g)||[]).concat((String(t||'').match(/\d{11}/g)||[]).map(x=>x.slice(0,10)));
@@ -210,7 +213,7 @@ async function readGia(bmp,W,H,fullText){
  else if(/ROUND\s+BRILLIANT/i.test(fullText))r.shape='Round Brilliant';
  if(val.carat){const m=val.carat.match(/(\d)\.(\d{2,3})/);if(m)r.carat=+(m[1]+'.'+m[2].slice(0,2));r._carats=m?(m[2].length==3?[+(m[1]+'.'+m[2].slice(0,2)),+(m[1]+'.'+m[2][0]+m[2][2]),+(m[1]+'.'+m[2].slice(1))]:[r.carat]):[]}
  if(val.colour){const c=val.colour.replace(/[^D-Z]/g,'');if(c)r.colour=c[c.length-1]}
- {const cl=await clarityOf(bmp,W,rows.clarity);if(cl)r.clarity=cl}
+ {const cl=await clJob;if(cl)r.clarity=cl}
  for(const k of ['cut','pol','sym']){const g=gradeOf(val[k]);if(g)r[k]=g}
  if(val.fluo){const f=val.fluo.toUpperCase().replace(/[^A-Z ]/g,'').trim();const hit=Object.keys(FL).filter(x=>x.length>1).map(x=>[lev(f,x),x]).sort((a,b)=>a[0]-b[0])[0];if(hit&&hit[0]<=3)r.fluo=FL[hit[1]]}
  if(val.comm&&rows.comm){const c=rows.comm.text.replace(/^Comments?\W*/i,'').trim();if(c)r.features=c}
@@ -227,10 +230,10 @@ async function readGia(bmp,W,H,fullText){
  if(r.meas&&r._carats&&r._carats.length>1&&r.shape=='Round Brilliant'){const p=r.meas.split('x').map(Number),est=.0061*((p[0]+p[1])/2)**2*p[2];r.carat=r._carats.sort((a,b)=>Math.abs(est/a-1)-Math.abs(est/b-1))[0]}
  delete r._carats;
  // table: the figure at the top of the diagram
- {const pr=await R(.44,.19,.2,.19,6,11),tb=(pr.words||[]).filter(w=>/^\d{2}%$/.test(w.text.trim())).map(w=>({v:parseFloat(w.text),x:(w.bbox.x0+w.bbox.x1)/2/6+W*.44,y:w.bbox.y0})).filter(w=>w.v>=50&&w.v<=75&&w.x>W*.48&&w.x<W*.56).sort((a,b)=>a.y-b.y)[0];if(tb)r.table=tb.v}
+ {const pr=await tbJob,tb=(pr.words||[]).filter(w=>/^\d{2}%$/.test(w.text.trim())).map(w=>({v:parseFloat(w.text),x:(w.bbox.x0+w.bbox.x1)/2/6+W*.44,y:w.bbox.y0})).filter(w=>w.v>=50&&w.v<=75&&w.x>W*.48&&w.x<W*.56).sort((a,b)=>a.y-b.y)[0];if(tb)r.table=tb.v}
  // culet and the key to symbols under the clarity diagram
- {const cu=await R(.36,.28,.22,.16,5,6);if(/\bn[o0]ne\b/i.test(cu.text))r.culet='None'}
- {const found=[];for(const k of [5,7,9]){const kk=await R(.36,.68,.22,.16,k,6);let seen=false;
+ {const cu=await cuJob;if(/\bn[o0]ne\b/i.test(cu.text))r.culet='None'}
+ {const found=[];for(const kk of await kJob){let seen=false;
    for(const ln of kk.text.split('\n')){const t=ln.replace(/[^A-Za-z ]/g,' ').replace(/\s+/g,' ').trim();if(/KEY|SYMB|^TO\b/i.test(t)){seen=true;continue}if(!seen||t.length<4)continue;
     const h=GIAKEYS.map(g=>[lev(t.toLowerCase(),g.toLowerCase()),g]).sort((a,b)=>a[0]-b[0])[0];if(h&&h[0]<=Math.ceil(t.length*.5)&&!found.includes(h[1]))found.push(h[1])}}
   if(found.length)r.incl=found.join(', ')}
@@ -282,14 +285,14 @@ function zipStore(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
  return new Blob([...parts,...cd,new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(size),...u32(off),0,0])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');
 const colName=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s};
-function xlsx(cols,rows){
+function xlsx(cols,rows,sheetName){
  const cell=(v,r,c,st)=>{const ref=colName(c)+r;return v===''||v==null?`<c r="${ref}" s="${st}"/>`:typeof v=='number'?`<c r="${ref}" s="${st}"><v>${v}</v></c>`:`<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`};
  const data=[`<row r="1">${cols.map((c,i)=>cell(c.h,1,i,1)).join('')}</row>`,...rows.map((row,ri)=>`<row r="${ri+2}">${cols.map((c,i)=>cell(row[c.k],ri+2,i,c.k=='check'&&row.check?3:c.n?2:0)).join('')}</row>`)].join('');
  const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols.map((c,i)=>`<col min="${i+1}" max="${i+1}" width="${c.w||12}" customWidth="1"/>`).join('')}</cols><sheetData>${data}</sheetData><autoFilter ref="A1:${colName(cols.length-1)}${rows.length+1}"/></worksheet>`;
  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14958A"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE08A"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="4" applyNumberFormat="1"/><xf fillId="3" applyFill="1"/></cellXfs></styleSheet>`;
  return zipStore([['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
   ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-  ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Stones" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+  ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+(sheetName||'Stones')+'" sheetId="1" r:id="rId1"/></sheets></workbook>'],
   ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
   ['xl/styles.xml',styles],['xl/worksheets/sheet1.xml',sheet]])}
 const STONE_COLS=[{h:'#',k:'n',w:5},{h:'Diamond ID',k:'id',w:13},{h:'Stock #',k:'stock',w:16},{h:'Seller / supplier',k:'seller',w:20},{h:'Shape',k:'shape',w:12},{h:'Carat',k:'carat',w:8,n:1},{h:'Colour',k:'colour',w:8},{h:'Clarity',k:'clarity',w:8},{h:'Cut',k:'cut',w:6},{h:'Polish',k:'pol',w:7},{h:'Symmetry',k:'sym',w:9},{h:'Fluor.',k:'fluo',w:7},{h:'Lab',k:'lab',w:6},{h:'Report no',k:'report',w:13},{h:'Growth',k:'growth',w:14},{h:'Measurements',k:'meas',w:17},{h:'Depth %',k:'depth',w:9,n:1},{h:'Table %',k:'table',w:9,n:1},{h:'Crown',k:'crown',w:12},{h:'Pavilion',k:'pavilion',w:14},{h:'Girdle',k:'girdle',w:22},{h:'Culet',k:'culet',w:8},{h:'Ratio',k:'ratio',w:7,n:1},{h:'Eye clean',k:'eye',w:10},{h:'Features',k:'features',w:24},{h:'Inclusions',k:'incl',w:18},{h:'Rap $/ct',k:'rap',w:10,n:1},{h:'Rap total $',k:'rapTotal',w:12,n:1},{h:'Disc % to Rap',k:'disc',w:13,n:1},{h:'$ per ct',k:'ppc',w:11,n:1},{h:'Total $',k:'total',w:11,n:1},{h:'Location',k:'location',w:18},{h:'Address',k:'address',w:36},{h:'Phone',k:'phone',w:16},{h:'Report date',k:'reportDate',w:12},{h:'Last update',k:'updated',w:12},{h:'Status',k:'status',w:22},{h:'Seen on',k:'source',w:22},{h:'Screenshot',k:'file',w:26},{h:'Check',k:'check',w:30}];
@@ -384,6 +387,9 @@ async function readImage(file,log){
  log('Opening the picture',.03);const bmp=await loadBmp(file),W=bmp.width,H=bmp.height;
  const k1=Math.min(3,Math.max(1.2,(W<900?1500:2400)/W));
  log('Looking at the whole picture',.1);
+ // grading reports are recognised from a quick small look, so the slow full-size pass is skipped for them
+ if(W/H>1.3&&W>=700){const kq=Math.min(2,Math.max(.8,1400/W)),q=await readArea(bmp,0,0,W,H,kq,6);
+  if(/GIA/.test(q.text)&&/DIAMOND\s*(GRADING\s*)?REPORT|CARAT\s*WEIGHT|FACSIMILE|GRADING\s*RESULTS/i.test(q.text)){log('Reading the grading report',.5);const g=await readGia(bmp,W,H,q.text);log('Checking the numbers',.9);return [g]}}
  const d1=await readArea(bmp,0,0,W,H,k1,6),lines=d1.lines.map(l=>({t:l.text,y0:l.bbox.y0/k1,y1:l.bbox.y1/k1,x0:l.bbox.x0/k1}));
  const words=(d1.words||d1.lines.flatMap(l=>l.words||[])).map(w=>({text:w.text,bbox:{x0:w.bbox.x0/k1,x1:w.bbox.x1/k1,y0:w.bbox.y0/k1,y1:w.bbox.y1/k1}}));
  const kind=detectKind(lines,d1.text);
@@ -440,3 +446,29 @@ Object.assign(tools,{'Diamond details to Excel':{accept:'image/*',opts:'<p class
   b.onclick=()=>{files=j.files;reset();list();thumbs()};$('msg').append(b)}},run:stonesRun}});
 Object.assign(info,{'Diamond details to Excel':['gem','Screenshots and reports to an Excel sheet']});
 renderHome();
+
+
+/* ---- Convert to Excel: the text and tables of pictures and PDFs, one row per line, columns split where the gaps are ---- */
+function cellsOf(t){return t.split(/\t|\s{2,}|\s\|\s/).map(x=>x.trim()).filter(x=>x!=='').map(x=>{const n=x.replace(/,/g,'');return /^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(n)&&(x.includes(',')?/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(x):true)?+n:x})}
+async function pdfRows(file,say){const d=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise,out=[];
+ for(let n=1;n<=d.numPages;n++){say&&say(n,d.numPages);const p=await d.getPage(n),tc=await p.getTextContent(),it=tc.items.filter(i=>i.str&&i.str.trim());let rows=[];
+  if(it.length>=5){const ys=[];for(const i of it){const y=i.transform[5];let g=ys.find(q=>Math.abs(q.y-y)<3);if(!g){g={y,items:[]};ys.push(g)}g.items.push(i)}
+   ys.sort((a,b)=>b.y-a.y);for(const g of ys){g.items.sort((a,b)=>a.transform[4]-b.transform[4]);const cells=[];let end=null;
+    for(const i of g.items){const x=i.transform[4];if(end!==null&&x-end<=Math.max(6,(i.height||10)*.6)&&cells.length)cells[cells.length-1]+=(x-end>1.5?' ':'')+i.str;else cells.push(i.str);end=x+(i.width||0)}
+    rows.push(cells.map(c=>c.trim()).filter(Boolean).map(x=>{const c=cellsOf(x);return c.length==1&&typeof c[0]=='number'?c[0]:x}))}}
+  else{const v=p.getViewport({scale:2.2}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+   const r=await readArea(c,0,0,c.width,c.height,1,6);rows=r.lines.map(l=>cellsOf(l.text)).filter(r=>r.length)}
+  out.push({page:n,rows})}
+ await d.destroy();return out}
+async function imageRows(file){const bmp=await loadBmp(file),W=bmp.width,k=Math.min(3,Math.max(1.2,1800/W)),r=await readArea(bmp,0,0,W,bmp.height,k,6);return r.lines.map(l=>cellsOf(l.text)).filter(r=>r.length)}
+async function excelRun(){const fs=[...files],per=new Array(fs.length);let nx=0,done=0;
+ const lane=async()=>{while(nx<fs.length){const i=nx++,f=fs[i];try{
+   if(isPdf(f)){const pg=await pdfRows(f,(n,t)=>{$('msg').textContent=`${f.name}: page ${n} of ${t}…`});per[i]=pg.flatMap(p=>p.rows.map(r=>({f:f.name+(pg.length>1?' · p'+p.page:''),cells:r})))}
+   else per[i]=(await imageRows(f)).map(r=>({f:f.name,cells:r}))}catch(e){per[i]=[{f:f.name,cells:['Could not read this file']}]}
+  $('msg').textContent=`Read ${++done} of ${fs.length}…`}};
+ await ocrEngine();await Promise.all(Array.from({length:Math.min(fs.length,poolSize())},lane));
+ const all=per.flat();
+ if(!all.length)throw Error('No text found. Try a sharper picture.');
+ const n=Math.min(40,Math.max(...all.map(r=>r.cells.length))),cols=[{h:'File',k:'f',w:28},...Array.from({length:n},(_,i)=>({h:'Column '+(i+1),k:'c'+i,w:18}))],
+  rows=all.map(r=>{const o={f:r.f};r.cells.slice(0,n).forEach((c,i)=>o['c'+i]=c);return o});
+ return [named(xlsx(cols,rows,'Converted'),(files.length==1?base(files[0]):'converted_'+today('-'))+'.xlsx')]}
