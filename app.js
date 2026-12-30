@@ -345,7 +345,7 @@ const printable=f=>/^(application\/pdf|image\/(jpeg|png|webp))$/.test(f.type);
 let made=[];
 $('newname').oninput=()=>{const n=$('newname').value.replace(/[\\/:*?"<>|]/g,'-').trim();
  out=made.map((f,i)=>n?named(f,n+(made.length>1?'-'+(i+1):'')+(f.name.match(/\.[^.]+$/)?.[0]||'')):f)};
-function showDone(){made=out;$('newname').value='';$('newname').placeholder='Rename: '+base(out[0])+(out.length>1?' (and others)':'');$('done').hidden=false;$('share').hidden=!NB&&!navigator.canShare?.({files:out});$('copy').hidden=!NB&&!navigator.clipboard?.write;$('print').hidden=!out.some(printable)}
+function showDone(){made=out;$('newname').value='';$('newname').placeholder='Rename: '+base(out[0])+(out.length>1?' (and others)':'');$('done').hidden=false;$('share').hidden=!NB&&!navigator.canShare?.({files:out});$('photos').hidden=NB||!touchy()||!out.every(f=>/^image\//.test(f.type))||!navigator.canShare?.({files:out});$('copy').hidden=!NB&&!navigator.clipboard?.write;$('print').hidden=!out.some(printable)}
 // every file is saved on its own; the short gap stops browsers dropping some of a large batch
 // inside the BatKit menu bar app on a Mac: save, copy, share, print and paste go through the app
 const NB=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.batkit;
@@ -353,10 +353,18 @@ const b64of=async f=>{const u=new Uint8Array(await f.arrayBuffer());let s='';for
 async function nat(act,fs,say){const arr=[];for(const f of fs)arr.push({name:f.name,data:await b64of(f)});if(say)note(say);NB.postMessage({act,files:arr})}
 window.batkitNote=t=>note(t);
 window.__nativeFiles=a=>takeFiles(a.map(x=>{const s=atob(x.data),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new File([u],x.name,{type:x.type})}));
+const touchy=()=>matchMedia('(hover:none)').matches;
+// all files go out in one go: the phone share sheet takes the whole batch (Save to Photos / Save to Files), a desktop browser that can asks for one folder and writes them all
+async function shareAll(){try{await navigator.share({files:out});return true}catch(e){if(e.name=='AbortError')return true;return false}}
+$('photos').onclick=async()=>{if(!await shareAll())$('msg').textContent='Could not open the share sheet. Use Save instead.';else note('In the sheet, tap Save '+(out.length>1?out.length+' Images':'Image')+'.')};
 $('save').onclick=async()=>{if(NB)return nat('save',out,'Saving…');const files=out,b=$('save');b.disabled=true;
- for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();
-  if(files.length>1)await new Promise(ok=>setTimeout(ok,300))}
- b.disabled=false};
+ try{
+  if(files.length>1&&touchy()&&navigator.canShare?.({files})&&await shareAll())return;
+  if(files.length>1&&window.showDirectoryPicker&&!touchy()){let dir;try{dir=await showDirectoryPicker({mode:'readwrite'})}catch(e){if(e.name=='AbortError')return}
+   if(dir){for(const f of files){const h=await dir.getFileHandle(f.name,{create:true}),w=await h.createWritable();await w.write(f);await w.close()}note('Saved '+files.length+' files to the folder you chose.');return}}
+  for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();
+   if(files.length>1)await new Promise(ok=>setTimeout(ok,300))}
+ }finally{b.disabled=false}};
 $('share').onclick=async()=>{if(NB)return nat('share',out);try{await navigator.share({files:out})}catch(e){if(e.name!='AbortError')$('msg').textContent='Could not share. Use Save instead.'}};
 // Copy: a picture goes on the clipboard to paste into WhatsApp, Mail or Notes. A web page cannot put a PDF there, so a PDF goes to the share sheet, which has its own Copy
 async function firstPagePng(f){await need();const d=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;try{const p=await d.getPage(1),v=p.getViewport({scale:2}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return await blob(c,'image/png')}finally{await d.destroy()}}
@@ -415,7 +423,7 @@ $('print').onclick=async()=>{if(NB)return nat('open',out,'Opening in Preview. Pr
 const LIBS=['qpdf.js','qpdf.wasm','pdf-lib.min.js','pdf.min.js','pdf.worker.min.js'];
 if('serviceWorker' in navigator&&self.caches)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{
  for(const u of LIBS){try{if(!await caches.match(u,{ignoreSearch:true}))await fetch(u)}catch(e){return}}},4000));
-const VERSION='v113';
+const VERSION='v114';
 let stale=false;
 const busy=()=>(!$('tool').hidden&&(files.length||out.length))||/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
 function applyUpdate(){if(!stale)return;if(!busy())return location.reload();$('update').hidden=false}
